@@ -81,6 +81,7 @@ All settings are optional. See `.env.local.example` in each app.
 - **`NEXT_PUBLIC_RELAY_URL`:** a Relay that speaks Sign v3. Defaults to the dev Relay, `https://pool-1.dev-relay.walletconnect.com`; production doesn't speak v3 yet.
 - **`NEXT_PUBLIC_PROJECT_ID`:** the default project, `sign-v3-demo`.
 - **`NEXT_PUBLIC_WALLET_URL`:** dApp only, where "Open Ember Wallet" points. Defaults to `http://localhost:3001`.
+- **`NEXT_PUBLIC_VERIFY_STATEMENT_KEYS`:** both apps, JSON `{ "<kid>": <P-256 JWK> }`: the Verify v4 identity statement keys the SDK trusts (`verifyStatementKeys`), instead of its built-in list. Wallets show an app's identity only from a statement signed by one of them; locally, the stack's organization service key.
 - **`NEXT_PUBLIC_APP_SIGNATURE`:** app only, `on` to sign with the backend, which then needs `APP_SIGNATURE_PRIVATE_JWK`. It signs as the host the page is on (`iss`), and only on the hosts in `NEXT_PUBLIC_APP_SIGNATURE_DOMAINS` (comma-separated, `*.example.com` for any name under it), the ones whose published keys include this key; on any other host it sends unsigned. Empty, it signs on every host.
 - **`NEXT_PUBLIC_NIMBUS_CONTRACTS`:** app only, comma-separated: Nimbus's own contracts, which the backend lets value go to besides the account itself.
 - **`NIMBUS_SESSION_SECRET`:** app only, the key for the sign-in cookie. Defaults to one derived from `APP_SIGNATURE_PRIVATE_JWK`.
@@ -112,6 +113,7 @@ NEXT_PUBLIC_RELAY_URL=http://127.0.0.1:8080
 NEXT_PUBLIC_PROJECT_ID=c0ffee254729296a45a3885639ac7e10
 NEXT_PUBLIC_APP_SIGNATURE=on
 NEXT_PUBLIC_APP_SIGNATURE_DOMAINS=app.localhost,required.localhost,scam.localhost,other.localhost,*.new.localhost   # the domains publishing the app key
+NEXT_PUBLIC_VERIFY_STATEMENT_KEYS=<rs-relay scripts/verify-v4-local/.state/statement-keys.json>   # both apps: the local identity statement key the SDK trusts
 APP_SIGNATURE_PRIVATE_JWK='…'   # jq -c .app.privateJwk <rs-relay>/scripts/verify-v4-local/.state/keys.json
 APP_SIGNATURE_INSECURE_DEMO=on   # local only: the insecure backend the exploit demo uses
 
@@ -147,6 +149,7 @@ VERIFY_V4_LOCAL=<rs-relay>/scripts/verify-v4-local pnpm test
 | `tests/statuses.spec.ts` | Business verified, Domain verified, Default (unverified), Security risk, and the refusal on a domain requiring signatures |
 | `tests/upgrade.spec.ts` | A new domain: unverified, then its domain file and a Dashboard refresh (Domain verified), then WalletConnect's review (Business verified), then a scam flag |
 | `tests/exploits-fail.spec.ts` | An unpublished key, a `sub` over another request (refused by the Relay on Sign v3, dropped by the wallet on Sign v2), another domain's token from another Origin, an expired token, unsigned or garbage-signed Sign v2 from a domain requiring signatures, a short domain hijack, old wallets, and the real backend's policy |
+| `tests/statement.spec.ts` | Identity fields the Relay altered in `appMetadata` (the name, inside WalletConnect's signed identity statement too): Ember shows Default, not the altered name |
 | `tests/exploits-succeed.spec.ts` | Where the protection ends: a backend that signs anything, a compromised frontend, unsigned Sign v2 with no Origin from a script, and a hijack that lasts the whole hold |
 
 ## License

@@ -4,6 +4,22 @@ export const RELAY_URL =
   process.env.NEXT_PUBLIC_RELAY_URL || 'https://pool-1.dev-relay.walletconnect.com'
 export const DEFAULT_PROJECT_ID = process.env.NEXT_PUBLIC_PROJECT_ID || 'sign-v3-demo'
 
+/**
+ * Verify v4: the identity statement keys the SDK trusts, by `kid`, instead of its built-in list:
+ * the local stack's organization service key (rs-relay scripts/verify-v4-local). Unset: the
+ * built-in list.
+ */
+export const VERIFY_STATEMENT_KEYS = (() => {
+  const raw = process.env.NEXT_PUBLIC_VERIFY_STATEMENT_KEYS
+  if (!raw) return undefined
+  try {
+    return JSON.parse(raw) as Record<string, { kty: string; crv: string; x: string; y: string }>
+  } catch {
+    console.warn('NEXT_PUBLIC_VERIFY_STATEMENT_KEYS is not JSON: using the built-in keys')
+    return undefined
+  }
+})()
+
 // The dev Relay's screening rules (rs-relay src/middleware/screening.rs).
 export const SANCTIONED = '0xEe4AB1140F8f519F0De7FFf252Cf914Ee9154D2e'
 export const POLICY_A = 'ccb3504a8edab30995573bd2d12490d2'

@@ -1,7 +1,13 @@
 import type SignClient from '@walletconnect/sign-client'
 import type { SignClientTypes } from '@walletconnect/types'
 
-import { APP_SIGNATURE, DEFAULT_PROJECT_ID, RELAY_URL, signsFor } from './common'
+import {
+  APP_SIGNATURE,
+  DEFAULT_PROJECT_ID,
+  RELAY_URL,
+  signsFor,
+  VERIFY_STATEMENT_KEYS
+} from './common'
 
 export type App = 'dapp' | 'wallet'
 export interface Started {
@@ -146,7 +152,9 @@ export function startClient(
         relayUrl: RELAY_URL,
         customStoragePrefix: prefixFor(app, projectId),
         storage: localStorageKV,
-        ...(app === 'dapp' && sign ? { appSignature } : {})
+        ...(app === 'dapp' && sign ? { appSignature } : {}),
+        // Verify v4: newer than the published types.
+        ...({ verifyStatementKeys: VERIFY_STATEMENT_KEYS } as object)
       }
     const client = await SignClient.init(options)
     // For the Verify v4 POC's end-to-end tests and walkthrough, which drive the client the way a

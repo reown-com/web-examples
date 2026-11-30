@@ -1,7 +1,7 @@
 import type SignClient from '@walletconnect/sign-client'
 import type { SignClientTypes } from '@walletconnect/types'
 
-import { DEFAULT_PROJECT_ID, RELAY_URL } from './common'
+import { DEFAULT_PROJECT_ID, RELAY_URL, VERIFY_STATEMENT_KEYS } from './common'
 
 export type App = 'dapp' | 'wallet'
 export interface Started {
@@ -69,7 +69,9 @@ export function startClient(app: App, metadata: SignClientTypes.Metadata): Promi
       metadata,
       relayUrl: RELAY_URL,
       customStoragePrefix: prefixFor(app, projectId),
-      storage: localStorageKV
+      storage: localStorageKV,
+      // Verify v4: newer than the published types.
+      ...({ verifyStatementKeys: VERIFY_STATEMENT_KEYS } as object)
     })
     return { client, projectId, clientId: await client.core.crypto.getClientId() }
   })()
