@@ -460,10 +460,21 @@ export function ClientContextProvider({
 
       const _client = provider.client;
 
+      // sign-client's populateAppMetadata() replaces a metadata.url whose host
+      // differs from the page with window.location.origin, so the simulated
+      // origin never reaches the wallet. Force it back: proposals and
+      // authenticate requests read this.client.metadata at send time.
+      if (_client.metadata.url !== claimedOrigin) {
+        _client.metadata.url = claimedOrigin;
+      }
+
       if (claimedOrigin === "unknown") {
+        // Point Verify at an absolute, unresolvable host so no attestation is
+        // produced. A relative value would load this app's own 404 page in the
+        // Verify iframe, booting a second WalletConnect client with the same
+        // storage and keys.
         //@ts-expect-error - private property
-        _client.core.verify.verifyUrlV3 = "0xdeafbeef";
-        console.log("verify", _client.core.verify);
+        _client.core.verify.verifyUrlV3 = "https://0xdeafbeef.invalid";
       }
       setProvider(provider);
       setClient(_client);
@@ -488,24 +499,6 @@ export function ClientContextProvider({
     _checkPersistedState,
     _logClientId,
   ]);
-
-  useEffect(() => {
-    const claimedOrigin =
-      localStorage.getItem("wallet_connect_dapp_origin") || origin;
-    console.log("claimedOrigin:", claimedOrigin);
-    let interval: NodeJS.Timer;
-    // simulates `UNKNOWN` validation by removing the verify iframe thus preventing POST message
-    if (claimedOrigin === "unknown") {
-      //The interval is needed as Verify tries to init new iframe(with different urls) multiple times
-      interval = setInterval(
-        () => document.getElementById("verify-api")?.remove(),
-        500
-      );
-    }
-    return () => {
-      clearInterval(interval);
-    };
-  }, [origin]);
 
   useEffect(() => {
     if (!client) {
