@@ -1,14 +1,15 @@
-import { createHash, webcrypto } from 'crypto'
 import type { NextApiRequest, NextApiResponse } from 'next'
 
+import { AppSignatureRefusedError, createAppSigner, type AppSigner } from '@/lib/app-signature'
 import { signsFor } from '@/lib/common'
-import { refusal } from '@/lib/policy'
-import { crossOrigin, sessionOf } from '@/lib/session'
+import { policy } from '@/lib/policy'
+import { crossOrigin, sessionOf, type Session } from '@/lib/session'
 
 /**
- * Verify v4's App Signature backend: signs one message for Nimbus, or refuses to.
+ * Verify v4's App Signature backend: signs one message for Nimbus, or refuses to, with
+ * @walletconnect/app-signature (lib/app-signature).
  *
- * POST { requestJson, cnx? } → { appSignature } or 401/403 { error }
+ * POST { requestJson, cnx? } → { appSignature } or 4xx { error, code? }
  *
  * It signs intent, not requests:
  * - only for a signed-in Nimbus session (the HttpOnly, SameSite=Strict cookie from
@@ -33,71 +34,52 @@ import { crossOrigin, sessionOf } from '@/lib/session'
  * published; the wallet checks `sub`.
  */
 
-const b64u = (b: Uint8Array | Buffer) => Buffer.from(b).toString('base64url')
+// One signer per host, each signing for its own host only; the hosts are signsFor's.
+const signers = new Map<string, AppSigner<Session>>()
 
-let key: Promise<{ kid?: string; key: webcrypto.CryptoKey }> | undefined
-
-function signingKey() {
+function signerFor(iss: string): AppSigner<Session> {
   const raw = process.env.APP_SIGNATURE_PRIVATE_JWK
   if (!raw) throw new Error('APP_SIGNATURE_PRIVATE_JWK is not set')
-  key ??= (async () => {
-    const jwk = JSON.parse(raw) as webcrypto.JsonWebKey & { kid?: string }
-    return {
-      kid: jwk.kid,
-      key: await webcrypto.subtle.importKey(
-        'jwk',
-        jwk,
-        { name: 'ECDSA', namedCurve: 'P-256' },
-        false,
-        ['sign']
-      )
-    }
-  })()
-  return key
+  let signer = signers.get(iss)
+  if (!signer) {
+    signer = createAppSigner<Session>({ domain: iss, key: JSON.parse(raw), policy })
+    signers.set(iss, signer)
+  }
+  return signer
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader('cache-control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' })
   if (crossOrigin(req)) return res.status(403).json({ error: 'cross-origin calls are refused' })
-  if (!sessionOf(req)) return res.status(401).json({ error: 'not signed in to Nimbus' })
+  const session = sessionOf(req)
+  if (!session) return res.status(401).json({ error: 'not signed in to Nimbus' })
   const { requestJson, cnx } = req.body ?? {}
   if (typeof requestJson !== 'string') return res.status(400).json({ error: 'requestJson' })
   if (cnx !== undefined && (typeof cnx !== 'string' || !cnx))
     return res.status(400).json({ error: 'cnx must be a non-empty string' })
-  // The policy reads the very string `sub` hashes.
-  let rpc: unknown
-  try {
-    rpc = JSON.parse(requestJson)
-  } catch {
-    return res.status(400).json({ error: 'requestJson is not JSON' })
-  }
-  const refused = refusal(rpc)
-  if (refused) return res.status(403).json({ error: refused })
   // The Relay wants a bare lowercase hostname, and the browser's Origin host to match it.
   const iss = (req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase()
   if (!iss || !signsFor(iss))
     return res.status(403).json({ error: `this key isn't published for ${iss || 'this host'}` })
 
-  let k
+  let signer
   try {
-    k = await signingKey()
+    signer = signerFor(iss)
   } catch (e) {
     return res.status(500).json({ error: (e as Error).message })
   }
-  const claims = {
-    iss,
-    sub: b64u(createHash('sha256').update(requestJson, 'utf8').digest()),
-    ...(cnx ? { cnx } : {}),
-    exp: Math.floor(Date.now() / 1000) + 120
+  try {
+    const { appSignature } = await signer.sign({
+      requestJson,
+      ...(cnx ? { cnx } : {}),
+      user: session,
+      ...(req.headers.origin ? { origin: req.headers.origin } : {})
+    })
+    res.status(200).json({ appSignature })
+  } catch (e) {
+    if (e instanceof AppSignatureRefusedError)
+      return res.status(e.status).json({ error: e.reason, code: e.code })
+    res.status(500).json({ error: (e as Error).message })
   }
-  const header = { alg: 'ES256', typ: 'JWT', ...(k.kid ? { kid: k.kid } : {}) }
-  const input = `${b64u(Buffer.from(JSON.stringify(header)))}.${b64u(Buffer.from(JSON.stringify(claims)))}`
-  // WebCrypto's ECDSA signature is r ‖ s, which is what JWS wants.
-  const sig = await webcrypto.subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' },
-    k.key,
-    Buffer.from(input)
-  )
-  res.status(200).json({ appSignature: `${input}.${b64u(new Uint8Array(sig))}` })
 }
