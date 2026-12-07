@@ -19,7 +19,7 @@ import { crossOrigin, sessionOf } from '@/lib/session'
  * - only what it checked: the policy reads `requestJson` parsed, the exact string `sub` hashes,
  *   never a separately supplied object.
  *
- * The JWT is ES256 with the key in APP_SIGNATURE_PRIVATE_JWK (`node scripts/app-signature-keys.mjs`):
+ * The JWT is ES384 (ECDSA P-384, SHA-384) with the key in APP_SIGNATURE_PRIVATE_JWK (`node scripts/app-signature-keys.mjs`):
  * - `iss`: the request's Host, if NEXT_PUBLIC_APP_SIGNATURE_DOMAINS lists it (or the list is empty);
  *   the browser's Origin must match it. Any other host is refused: its key isn't this one;
  * - `sub`: base64url SHA-256 of `requestJson`'s UTF-8 bytes, exactly the plaintext the SDK sends,
@@ -47,7 +47,7 @@ function signingKey() {
       key: await webcrypto.subtle.importKey(
         'jwk',
         jwk,
-        { name: 'ECDSA', namedCurve: 'P-256' },
+        { name: 'ECDSA', namedCurve: 'P-384' },
         false,
         ['sign']
       )
@@ -91,11 +91,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     ...(cnx ? { cnx } : {}),
     exp: Math.floor(Date.now() / 1000) + 120
   }
-  const header = { alg: 'ES256', typ: 'JWT', ...(k.kid ? { kid: k.kid } : {}) }
+  const header = { alg: 'ES384', typ: 'JWT', ...(k.kid ? { kid: k.kid } : {}) }
   const input = `${b64u(Buffer.from(JSON.stringify(header)))}.${b64u(Buffer.from(JSON.stringify(claims)))}`
   // WebCrypto's ECDSA signature is r ‖ s, which is what JWS wants.
   const sig = await webcrypto.subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' },
+    { name: 'ECDSA', hash: 'SHA-384' },
     k.key,
     Buffer.from(input)
   )

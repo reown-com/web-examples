@@ -36,7 +36,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const key = await webcrypto.subtle.importKey(
     'jwk',
     jwk,
-    { name: 'ECDSA', namedCurve: 'P-256' },
+    { name: 'ECDSA', namedCurve: 'P-384' },
     false,
     ['sign']
   )
@@ -47,10 +47,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     ...(typeof cnx === 'string' && cnx ? { cnx } : {}),
     exp: Math.floor(Date.now() / 1000) + 120
   }
-  const header = { alg: 'ES256', typ: 'JWT', ...(jwk.kid ? { kid: jwk.kid } : {}) }
+  const header = { alg: 'ES384', typ: 'JWT', ...(jwk.kid ? { kid: jwk.kid } : {}) }
   const input = `${b64u(Buffer.from(JSON.stringify(header)))}.${b64u(Buffer.from(JSON.stringify(claims)))}`
   const sig = await webcrypto.subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' },
+    { name: 'ECDSA', hash: 'SHA-384' },
     key,
     Buffer.from(input)
   )
