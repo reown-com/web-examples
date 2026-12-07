@@ -1,6 +1,6 @@
 // A copy of @walletconnect/app-signature, the server-side App Signature helper, from
 // walletconnect-monorepo packages/app-signature (branch chris13524/verify-v4-app-signature-helper,
-// 46b5cd07a). It isn't on npm yet, and Nimbus deploys on its own (Vercel), so it can't link to the
+// 35e27b67f). It isn't on npm yet, and Nimbus deploys on its own (Vercel), so it can't link to the
 // monorepo: the files here are that package's src/ with `.js` dropped from relative imports.
 // Don't edit them here: change the package and copy again. Once it's published, depend on it and
 // delete this folder. Server only (node:crypto).
@@ -47,7 +47,7 @@ export {
   jwkThumbprint,
   publicJwkOf,
   toPrivateKey,
-  isP256PublicJwk,
+  isP384PublicJwk,
   wellKnownDocument,
   wellKnownUrl,
   txtRecordName,
@@ -76,7 +76,7 @@ export {
 } from "./jwt";
 export type {
   AppSignatureClaims,
-  Es256Signer,
+  Es384Signer,
   InvalidAppSignatureReason,
   VerificationKey,
   VerifyAppSignatureOptions,

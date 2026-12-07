@@ -20,7 +20,7 @@ import { crossOrigin, sessionOf, type Session } from '@/lib/session'
  * - only what it checked: the policy reads `requestJson` parsed, the exact string `sub` hashes,
  *   never a separately supplied object.
  *
- * The JWT is ES256 with the key in APP_SIGNATURE_PRIVATE_JWK (`node scripts/app-signature-keys.mjs`):
+ * The JWT is ES384 (ECDSA P-384, SHA-384) with the key in APP_SIGNATURE_PRIVATE_JWK (`node scripts/app-signature-keys.mjs`):
  * - `iss`: the request's Host, if NEXT_PUBLIC_APP_SIGNATURE_DOMAINS lists it (or the list is empty);
  *   the browser's Origin must match it. Any other host is refused: its key isn't this one;
  * - `sub`: base64url SHA-256 of `requestJson`'s UTF-8 bytes, exactly the plaintext the SDK sends,

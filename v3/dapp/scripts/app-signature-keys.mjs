@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Makes an ES256 key pair for Verify v4 App Signatures and prints what goes where:
+// Makes an ES384 (P-384) key pair for Verify v4 App Signatures and prints what goes where:
 //   node scripts/app-signature-keys.mjs [host] --org <verification id> [--org …]
 //                                       [--project <project id> …] [--out <file>]
 // host defaults to localhost. The verification ID is your organisation's
@@ -53,7 +53,7 @@ if (projects.length > 256) usage('at most 256 projects')
 for (const p of projects) if (!ID.test(p)) usage(`"${p}" isn't a project ID`)
 
 const { privateKey, publicKey } = await webcrypto.subtle.generateKey(
-  { name: 'ECDSA', namedCurve: 'P-256' },
+  { name: 'ECDSA', namedCurve: 'P-384' },
   true,
   ['sign', 'verify']
 )
@@ -61,8 +61,8 @@ const priv = await webcrypto.subtle.exportKey('jwk', privateKey)
 const { kty, crv, x, y } = await webcrypto.subtle.exportKey('jwk', publicKey)
 // RFC 7638 thumbprint: the required members, in lexicographic order.
 const kid = createHash('sha256').update(JSON.stringify({ crv, kty, x, y })).digest('base64url')
-const pub = { kty, crv, x, y, kid, alg: 'ES256', use: 'sig' }
-const privJwk = { kty, crv, x, y, kid, alg: 'ES256', use: 'sig', d: priv.d }
+const pub = { kty, crv, x, y, kid, alg: 'ES384', use: 'sig' }
+const privJwk = { kty, crv, x, y, kid, alg: 'ES384', use: 'sig', d: priv.d }
 
 // Exactly what's served: the TXT record is the hash of these bytes.
 const document = `${JSON.stringify(

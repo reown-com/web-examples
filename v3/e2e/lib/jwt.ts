@@ -1,4 +1,4 @@
-// JWTs the tests make themselves: App Signatures (ES256, as an app backend would) and the relay's
+// JWTs the tests make themselves: App Signatures (ES384, as an app backend would) and the relay's
 // client auth token (EdDSA with a did:key, as every SDK does).
 import { createHash, generateKeyPairSync, sign, webcrypto } from "node:crypto";
 
@@ -18,19 +18,19 @@ export async function appSignature(
   const key = await webcrypto.subtle.importKey(
     "jwk",
     privateJwk,
-    { name: "ECDSA", namedCurve: "P-256" },
+    { name: "ECDSA", namedCurve: "P-384" },
     false,
     ["sign"],
   );
   const header = {
-    alg: "ES256",
+    alg: "ES384",
     typ: "JWT",
     ...(privateJwk.kid ? { kid: privateJwk.kid } : {}),
   };
   const body = { exp: Math.floor(Date.now() / 1000) + 120, ...claims };
   const input = `${b64u(JSON.stringify(header))}.${b64u(JSON.stringify(body))}`;
   const sig = await webcrypto.subtle.sign(
-    { name: "ECDSA", hash: "SHA-256" },
+    { name: "ECDSA", hash: "SHA-384" },
     key,
     Buffer.from(input),
   );
@@ -77,10 +77,10 @@ export function relayAuth(aud: string) {
   };
 }
 
-/** A fresh P-256 key pair as JWKs, e.g. an attacker's. */
+/** A fresh P-384 key pair as JWKs, e.g. an attacker's. */
 export async function newKey(kid: string) {
   const pair = await webcrypto.subtle.generateKey(
-    { name: "ECDSA", namedCurve: "P-256" },
+    { name: "ECDSA", namedCurve: "P-384" },
     true,
     ["sign", "verify"],
   );
