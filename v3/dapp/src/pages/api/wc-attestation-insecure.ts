@@ -32,7 +32,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (typeof requestJson !== 'string') return res.status(400).json({ error: 'requestJson' })
   const raw = process.env.APP_SIGNATURE_PRIVATE_JWK
   if (!raw) return res.status(500).json({ error: 'APP_SIGNATURE_PRIVATE_JWK is not set' })
-  const jwk = JSON.parse(raw) as webcrypto.JsonWebKey & { kid?: string }
+  const jwk = JSON.parse(raw) as webcrypto.JsonWebKey
   const key = await webcrypto.subtle.importKey(
     'jwk',
     jwk,
@@ -47,7 +47,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     ...(typeof cnx === 'string' && cnx ? { cnx } : {}),
     exp: Math.floor(Date.now() / 1000) + 120
   }
-  const header = { alg: 'ES384', typ: 'JWT', ...(jwk.kid ? { kid: jwk.kid } : {}) }
+  // `kid`: the key's RFC 7638 thumbprint, which wallets and the Relay require (not the JWK's own
+  // `kid`, its name in the domain's document).
+  const { crv, kty, x, y } = jwk
+  const kid = b64u(createHash('sha256').update(JSON.stringify({ crv, kty, x, y }), 'utf8').digest())
+  const header = { alg: 'ES384', typ: 'JWT', kid }
   const input = `${b64u(Buffer.from(JSON.stringify(header)))}.${b64u(Buffer.from(JSON.stringify(claims)))}`
   const sig = await webcrypto.subtle.sign(
     { name: 'ECDSA', hash: 'SHA-384' },

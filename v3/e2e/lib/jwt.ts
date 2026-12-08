@@ -9,9 +9,18 @@ const b64u = (b: Uint8Array | Buffer | string) =>
 export const sha256 = (s: string) =>
   createHash("sha256").update(s, "utf8").digest("base64url");
 
-/** An App Signature: what an app backend returns, signed with `privateJwk`. */
+/** RFC 7638 thumbprint (SHA-256) of a P-384 JWK: the `kid` wallets and the relay require. */
+export const thumbprint = ({ crv, kty, x, y }: JsonWebKey) =>
+  createHash("sha256")
+    .update(JSON.stringify({ crv, kty, x, y }), "utf8")
+    .digest("base64url");
+
+/**
+ * An App Signature: what an app backend returns, signed with `privateJwk`. Its `kid` is the key's
+ * thumbprint, never the JWK's own `kid` (the key's name in the domain's document).
+ */
 export async function appSignature(
-  privateJwk: JsonWebKey & { kid?: string },
+  privateJwk: JsonWebKey,
   /** `cnx`: the Sign v3 connection the SDK names, which the relay requires there. */
   claims: { iss: string; sub: string; exp?: number; cnx?: string },
 ) {
@@ -22,11 +31,7 @@ export async function appSignature(
     false,
     ["sign"],
   );
-  const header = {
-    alg: "ES384",
-    typ: "JWT",
-    ...(privateJwk.kid ? { kid: privateJwk.kid } : {}),
-  };
+  const header = { alg: "ES384", typ: "JWT", kid: thumbprint(privateJwk) };
   const body = { exp: Math.floor(Date.now() / 1000) + 120, ...claims };
   const input = `${b64u(JSON.stringify(header))}.${b64u(JSON.stringify(body))}`;
   const sig = await webcrypto.subtle.sign(
