@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { SessionTypes, SignClientTypes } from '@walletconnect/types'
 
-import { AppIdentity, verificationOf } from '@/components/AppIdentity'
+import { AppIdentity, appMetadataOf } from '@/components/AppIdentity'
 import { Avatar, Sheet, SheetHead } from '@/components/ui'
 import type { Account } from '@/components/Accounts'
 import { isSanctioned, short, when } from '@/lib/common'
@@ -109,7 +109,7 @@ export function PairSheet({
       <>
         <SheetHead title="Connection request" onClose={onClose} />
         <div className="req-hero">
-          <AppIdentity verification={verificationOf(state.proposal)} />
+          <AppIdentity appMetadata={appMetadataOf(state.proposal)} />
           <p className="muted" style={{ fontSize: 14 }}>
             wants to connect to your wallet
           </p>
