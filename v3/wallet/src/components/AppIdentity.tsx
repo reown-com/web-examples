@@ -2,10 +2,10 @@ import { AppIcon } from '@/components/ui'
 
 /**
  * Who sent a proposal or request, as the Relay vouches for it (Verify v4): the SDK's
- * `verification`. Every field comes from the Relay, never from the app's own metadata. Newer than
+ * `appMetadata`. Every field comes from the Relay, never from the app's own metadata. Newer than
  * the SDK's published types, so declared here.
  */
-export interface AppVerification {
+export interface AppMetadata {
   domain?: string
   name?: string
   icon?: string
@@ -16,25 +16,25 @@ export interface AppVerification {
   isSimilarTo?: string
 }
 
-const UNVERIFIED: AppVerification = { isVerified: false, isScam: false }
+const UNVERIFIED: AppMetadata = { isVerified: false, isScam: false }
 
-/** An event's or session's `verification`. An SDK without Verify v4 has none: unverified. */
-export const verificationOf = (from: unknown): AppVerification =>
-  (from as { verification?: AppVerification } | undefined)?.verification ?? UNVERIFIED
+/** An event's or session's `appMetadata`. An SDK without Verify v4 has none: unverified. */
+export const appMetadataOf = (from: unknown): AppMetadata =>
+  (from as { appMetadata?: AppMetadata } | undefined)?.appMetadata ?? UNVERIFIED
 
 /** What to call the app in one line: its reviewed name, else its domain. */
-export const appLabel = (v: AppVerification) => v.name || v.domain || 'Unverified app'
+export const appLabel = (v: AppMetadata) => v.name || v.domain || 'Unverified app'
 
 /**
- * Renders whatever the verification has: the domain if there is one, the name and icon if there
+ * Renders whatever `appMetadata` has: the domain if there is one, the name and icon if there
  * are, a badge when verified, and warnings for scams and look-alikes. Nothing else identifies the
  * app.
  */
 export function AppIdentity({
-  verification: v,
+  appMetadata: v,
   size = 64
 }: {
-  verification: AppVerification
+  appMetadata: AppMetadata
   size?: number
 }) {
   return (

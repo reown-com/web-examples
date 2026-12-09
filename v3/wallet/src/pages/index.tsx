@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SessionTypes } from '@walletconnect/types'
 
 import { AccountsSheet, KEY, sanctionBadge, useAccounts } from '@/components/Accounts'
-import { appLabel, verificationOf } from '@/components/AppIdentity'
+import { appLabel, appMetadataOf } from '@/components/AppIdentity'
 import { namespacesFor, PairSheet, type PairState } from '@/components/PairSheet'
 import { describe, RequestSheet, type Request } from '@/components/RequestSheet'
 import {
@@ -103,7 +103,7 @@ export default function Ember() {
     refresh()
     const gone = ({ topic }: { topic: string }) => {
       const s = sessionsRef.current.find(x => x.topic === topic)
-      toast(`${s ? appLabel(verificationOf(s)) : 'The app'} disconnected`, 'warn')
+      toast(`${s ? appLabel(appMetadataOf(s)) : 'The app'} disconnected`, 'warn')
       setQueue(q => q.filter(r => r.topic !== topic))
       refresh()
     }
@@ -119,7 +119,7 @@ export default function Ember() {
             topic,
             chainId: params.chainId,
             request: params.request,
-            verification: verificationOf(args)
+            appMetadata: appMetadataOf(args)
           }
           setQueue(q => [...q, r])
           if (!openRef.current) openRequest(r)
@@ -165,7 +165,7 @@ export default function Ember() {
   async function answerProposal(ok: boolean) {
     if (!sdk || pair?.phase !== 'proposal' || !current) return
     const { id, params } = pair.proposal
-    const name = appLabel(verificationOf(pair.proposal))
+    const name = appLabel(appMetadataOf(pair.proposal))
     setPair({ ...pair, busy: true })
     try {
       if (ok) {
@@ -221,7 +221,7 @@ export default function Ember() {
       record({
         glyph: d.glyph,
         title: `${approve ? 'Approved' : 'Declined'}: ${d.kind.toLowerCase()}`,
-        sub: `${appLabel(r.verification)} · ${d.summary}`,
+        sub: `${appLabel(r.appMetadata)} · ${d.summary}`,
         status: approve ? ['Approved', 'ok'] : ['Declined', 'neutral']
       })
     } catch (e) {
@@ -241,8 +241,8 @@ export default function Ember() {
       await sdk.client.disconnect({ topic: s.topic, reason: USER_DISCONNECTED })
       record({
         glyph: '⏏',
-        title: `Disconnected ${appLabel(verificationOf(s))}`,
-        sub: verificationOf(s).domain ?? 'unverified',
+        title: `Disconnected ${appLabel(appMetadataOf(s))}`,
+        sub: appMetadataOf(s).domain ?? 'unverified',
         status: ['Closed', 'neutral']
       })
     } catch (e) {
@@ -259,7 +259,7 @@ export default function Ember() {
         chainId: 'eip155:1',
         event: { name: 'chainChanged', data: 1 }
       })
-      toast(`Sent chainChanged to ${appLabel(verificationOf(s))}`, 'ok')
+      toast(`Sent chainChanged to ${appLabel(appMetadataOf(s))}`, 'ok')
     } catch (e) {
       toast(explain(e), 'warn')
     }
@@ -343,7 +343,7 @@ export default function Ember() {
               <div className="list">
                 {sessions.map(s => {
                   const account = s.namespaces?.eip155?.accounts?.[0]?.split(':')[2] ?? ''
-                  const v = verificationOf(s)
+                  const v = appMetadataOf(s)
                   return (
                     <div key={s.topic} className="list-item">
                       <AppIcon src={v.icon} size={40} name={v.name || v.domain} />
