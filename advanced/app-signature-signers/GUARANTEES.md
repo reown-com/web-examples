@@ -5,9 +5,29 @@ for this domain (`iss`). These services sign only when the app's policy says the
 legitimate interaction with the app. This file says what that means, app by app, and lists every
 case where it can't be guaranteed.
 
-The shared part is below. Each app's section is in `guarantees/<app>.md`:
+The shared part is below. Each app's section is in `guarantees/<app>.md`, summarized here:
 
-- [Uniswap](guarantees/uniswap.md)
+| App | Flows covered | Top cases it can't guarantee |
+|---|---|---|
+| [1inch](guarantees/oneinch.md) | Classic swaps (router v6, unoswap, Clipper, `permitAndCall`), Fusion, Fusion+ and limit orders, cancels, approvals and permits, wrap | The executor's route; pools in `unoswap` aren't proven genuine; no deadline on classic swaps; Fusion terms live in the extension |
+| [Aave](guarantees/aave.md) | Supply, withdraw, borrow, repay, collateral and E-mode, ETH gateway, ParaSwap adapters, Safety Module, Umbrella, sGHO, rewards, delegation, approvals and permits | Your own risk choices and later liquidation; ParaSwap routes are opaque; permits are used later |
+| [Across](guarantees/across.md) | Bridge tokens and ETH, swap-then-bridge, Swap API routes through `MulticallHandler`, speed-ups, gasless deposits (Permit2 witness, signed deposit data) | The destination fill; speed-ups can lower your output; a bad price on the swap leg; the fee cap is static |
+| [Blur](guarantees/blur.md) | Exit only by default (withdraw, cancel, repay, lender exits, revocations); with `BLUR_TRADING=true` also buys, selling into bids, Bid Pool deposits | Bulk and V2 orders hide their listings; Blend lending terms; the true value of an NFT |
+| [Compound III](guarantees/compound.md) | Comet supply and withdraw, Bulker actions (ETH, stETH), Bulker authorization, COMP claims, approvals and permits | Your own risk choices and later liquidation; the Bulker allowance is standing |
+| [CoW Swap](guarantees/cow.md) | Off-chain orders, cancels, permit pre-hooks, ETH-flow orders, on-chain invalidation, opt-in pre-signatures, approvals | The price you chose; `appData` is only a hash; orders are filled later |
+| [Curve](guarantees/curve.md) | Router NG and pool swaps, add and remove liquidity, gauges, LlamaLend, crvUSD, scrvUSD, veCRV and DAO votes | The pool list is Curve's API at load time; lending pools with external protocols; amounts not in the calldata |
+| [EigenLayer](guarantees/eigenlayer.md) | Restake LSTs and EIGEN, delegate and redelegate, queue and complete withdrawals, EigenPods, rewards, wrap EIGEN | Your choice of operator; withdrawals complete later; native restaking proofs are refused on anvil (no EIP-4788 beacon roots) |
+| [ether.fi](guarantees/etherfi.md) | Stake for eETH and weETH, wrap, queued and instant withdrawals, Liquid vault deposits and withdrawals, approvals and permits | Your own choice of product; rates and slippage; unlimited approvals and permits |
+| [Lido](guarantees/lido.md) | Stake ETH and WETH, wrap and unwrap, request and claim withdrawals, L2 wrap and fast stake | stETH rebases; withdrawals are executed later; fast-stake prices |
+| [Morpho](guarantees/morpho.md) | Bundles for markets, vaults, exits and 0x leverage, direct market and vault calls, authorizations, approvals and permits | Listed isn't risk-free, and the listing changes; 0x routes are opaque; the Bundles authorization is standing |
+| [OpenSea](guarantees/opensea.md) | Seaport 1.6 listings, offers, bulk orders, buys and sweeps, accepting offers, cancels, conduit approvals, SIWE sign-in | The true value of an NFT; currencies the price feed can't value; creator fee recipients; zones |
+| [Pendle](guarantees/pendle.md) | PT and YT trades, liquidity, SY and PT+YT mint and redeem, exits, interest and rewards, multicall rollovers, limit orders | Price; new markets after the snapshot; which tokens an SY accepts; aggregator internals |
+| [Rocket Pool](guarantees/rocketpool.md) | Stake through the deposit pool or the swap router, unstake through the router or a burn, rETH approvals | The protocol rate, fee and limits; a bad price you accepted; which route the deposit pool takes |
+| [Safe{Wallet}](guarantees/safe.md) | Create a Safe, execute and batch transactions, `SafeTx` / `SafeMessage` / `SafeOp`, owners, modules and guards, migrations, spending limits, proposers, SIWE | What the Safe does with its own funds; messages are opaque; threshold and owners aren't checked against the Safe's state |
+| [Sky](guarantees/sky.md) | DAI ↔ USDS and MKR → SKY upgrades, USDC ↔ USDS, sUSDS and stUSDS, reward farms, Staking Engine, L2 PSM3, approvals and permits | Your own risk choices; vote delegates; referral codes |
+| [Spark](guarantees/spark.md) | SparkLend, ETH gateway, Savings vaults, PSM actions, SPK farm and staking, rewards, L2 savings, approvals and delegation | Your own risk choices and later liquidation; share-based amounts; referral codes |
+| [Stargate](guarantees/stargate.md) | Bridge (taxi and bus), gas on arrival, add and remove liquidity (also cross-chain), farming, approvals | Delivery; the messaging fee's size; bus-mode timing; the fee cap is static |
+| [Uniswap](guarantees/uniswap.md) (reference) | Universal Router swaps, Permit2, UniswapX, v3 and v4 liquidity, v3 → v4 migration, Permit2 revokes | A bad trade you asked for; v4 hooks; UniswapX orders are filled later |
 
 New apps add their own `guarantees/<app>.md` from the template in
 [CONTRIBUTING-APP.md](CONTRIBUTING-APP.md#guarantees-template). They don't edit this file, so

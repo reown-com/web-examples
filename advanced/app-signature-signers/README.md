@@ -11,7 +11,21 @@ signs only what the app's policy allows. Anything it doesn't recognize is refuse
 This is an **example**: production-shaped, but not audited and not deployed by WalletConnect.
 Uniswap is the reference policy; other apps are added with
 [CONTRIBUTING-APP.md](CONTRIBUTING-APP.md). What each policy guarantees, and what it can't, is in
-[GUARANTEES.md](GUARANTEES.md).
+[GUARANTEES.md](GUARANTEES.md), with a summary table of every app.
+
+## Apps
+
+Set `APP=<id>` to run a service for one app. Each policy lives in `src/apps/<id>/`, and its
+guarantees in `guarantees/<id>.md`.
+
+| Group | Apps (`APP=`) |
+|---|---|
+| Swaps | Uniswap (`uniswap`, reference), 1inch (`oneinch`), CoW Swap (`cow`), Curve (`curve`) |
+| Lending and savings | Aave (`aave`), Compound III (`compound`), Morpho (`morpho`), Sky (`sky`), Spark (`spark`) |
+| Smart accounts | Safe{Wallet} (`safe`) |
+| Staking and restaking | Lido (`lido`), Rocket Pool (`rocketpool`), EigenLayer (`eigenlayer`), ether.fi (`etherfi`) |
+| NFTs | OpenSea (`opensea`), Blur (`blur`) |
+| Bridges and yield | Across (`across`), Stargate (`stargate`), Pendle (`pendle`) |
 
 ## The App Signature format
 
@@ -136,6 +150,7 @@ src/
   abi.rs             shared sol! bindings (ERC-20/721, WETH, Permit2)
   apps/mod.rs        the app registry (one line per app)
   apps/uniswap/      the reference policy
+  apps/<id>/         every other app's policy (see Apps)
 guarantees/<app>.md  per-app guarantees and the cases that can't be guaranteed
 tests/               HTTP tests, fork tests, a live survey
 ```
@@ -164,10 +179,40 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
 - Unit tests cover every shared filter, the JWT format, KMS signature conversion, the
-  extraction of asset changes, the Tenderly response parser, and the Uniswap decoders.
+  extraction of asset changes, the Tenderly response parser, and every app's decoders and
+  flow checks (`src/apps/<id>/tests.rs`).
 - `tests/server.rs` covers the HTTP service end to end: the JWT's header, claims and signature,
   refusals, CORS, origins, body limits and the rate limit.
-- `tests/fork_uniswap.rs` replays real mainnet transactions on anvil forks. It needs
-  `RPC_URL_1` (an archive node, since it forks at past blocks) and skips without it.
+- `tests/fork_<id>.rs` replays each app's real mainnet transactions on anvil forks. They need
+  `RPC_URL_1` (an archive node, since they fork at past blocks) and skip without it. Run one app
+  at a time: `RPC_URL_1=… cargo test --test fork_<id> -- --test-threads=1`.
 - `tests/survey_uniswap.rs` (ignored by default) replays every Uniswap transaction in the latest
   blocks and prints each verdict. Use it to calibrate a policy against live traffic.
+
+## Shared-code gaps found
+
+Writing the 18 policies after Uniswap showed where the shared engine and filters fall short.
+Each app works around these today, mostly by refusing; fixing them in shared code would let
+policies sign more, or check more.
+
+- **Policies can't read chain state in `inspect` or `evaluate`.** So they can't check Rocket
+  Pool's deposit routing, a Safe's owners, threshold and nonce, or Sky's urns, and Pendle,
+  Morpho and Curve validate markets and pools against snapshots taken when the policy was
+  written or loaded.
+- **anvil lacks EIP-4788 beacon block roots.** EigenPod proofs (`startCheckpoint`,
+  `verifyWithdrawalCredentials`) revert in simulation, so they're refused.
+- **The simulation exposes no logs.** Only asset changes, approvals and calls, so policies
+  can't read protocol events (order ids, deposit ids, emitted amounts).
+- **The blocklist doesn't look inside `MultiSend` or `SafeTx`.** Addresses nested in Safe
+  batches and Safe transactions aren't checked against it.
+- **`eth_sign` is refused by the parser.** Flows that still use it can't be signed.
+- **`check_domain` requires `verifyingContract`.** EIP-712 domains without one, such as
+  Across speed-ups, need their own check.
+- **`flows::check` needs per-app relaxation for aggregator pools.** Pools named only inside an
+  aggregator's route gain value, so each policy that routes through aggregators relaxes the
+  third-party rule itself.
+- **`chains::wrapped_native` covers 8 chains.** Apps on other chains list their own wrapped
+  native token.
+- **Helpers that belong in shared filters.** The NFT floor-price helper
+  (`src/apps/opensea/pricing.rs`, also used by Blur) and the SIWE parser (OpenSea, Safe)
+  should move to `src/filters/`.

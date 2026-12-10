@@ -14,4 +14,4 @@ Catalogue of various wallet and dapp examples implementing WalletConnect's **SDK
 
 ### Backends
 
-- [App Signature signer services (Rust)](https://github.com/reown-com/web-examples/tree/main/advanced/app-signature-signers): Verify v4 App Signatures signed only for legitimate app interactions (Uniswap reference policy)
+- [App Signature signer services (Rust)](https://github.com/reown-com/web-examples/tree/main/advanced/app-signature-signers): Verify v4 App Signatures signed only for legitimate app interactions (19 app policies, Uniswap as the reference)
