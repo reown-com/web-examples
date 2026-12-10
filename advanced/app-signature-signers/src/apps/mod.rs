@@ -29,5 +29,6 @@ apps! {
     compound,
     morpho,
     sky,
+    spark,
     uniswap,
 }
