@@ -28,5 +28,6 @@ apps! {
     eigenlayer,
     etherfi,
     lido,
+    rocketpool,
     uniswap,
 }
