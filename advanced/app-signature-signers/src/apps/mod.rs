@@ -26,5 +26,6 @@ macro_rules! apps {
 // One line per app, in alphabetical order.
 apps! {
     aave,
+    compound,
     uniswap,
 }
