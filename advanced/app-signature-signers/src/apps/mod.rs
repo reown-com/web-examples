@@ -26,6 +26,7 @@ macro_rules! apps {
 // One line per app, in alphabetical order.
 apps! {
     aave,
+    blur,
     compound,
     cow,
     curve,
@@ -34,6 +35,7 @@ apps! {
     lido,
     morpho,
     oneinch,
+    opensea,
     rocketpool,
     safe,
     sky,
