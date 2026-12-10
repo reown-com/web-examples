@@ -1,0 +1,87 @@
+{
+ "success": true,
+ "data": {
+  "poolData": [
+   {
+    "address": "0x7E13876B92F1a62C599C231f783f682E96B91761",
+    "lpTokenAddress": "0x7E13876B92F1a62C599C231f783f682E96B91761",
+    "gaugeAddress": "0x985ca600257bfc1adc2b630b8a7e2110b834a20e",
+    "coinsAddresses": [
+     "0x514910771AF9Ca656af840dff83E8264EcF986CA",
+     "0xb8b295df2cd735b15BE5Eb419517Aa626fc43cD5"
+    ],
+    "underlyingCoins": [],
+    "basePoolAddress": null,
+    "zapAddress": null,
+    "blockchainId": "ethereum"
+   },
+   {
+    "address": "0xB576491F1E6e5E62f1d8F26062Ee822B40B0E0d4",
+    "lpTokenAddress": "0x3A283D9c08E8b55966afb64C515f5143cf907611",
+    "gaugeAddress": "0x7e1444ba99dcdffe8fbdb42c02f0005d14f13be1",
+    "coinsAddresses": [
+     "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+     "0x4e3FBD56CD56c3e72c1403e103b45Db9da5B9D2B"
+    ],
+    "underlyingCoins": [],
+    "basePoolAddress": null,
+    "zapAddress": null,
+    "blockchainId": "ethereum"
+   },
+   {
+    "address": "0x7F86Bf177Dd4F3494b841a37e810A34dD56c829B",
+    "lpTokenAddress": "0x7F86Bf177Dd4F3494b841a37e810A34dD56c829B",
+    "gaugeAddress": "0x85d44861d024cb7603ba906f2dc9569fc02083f6",
+    "coinsAddresses": [
+     "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+     "0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599",
+     "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
+    ],
+    "underlyingCoins": [],
+    "basePoolAddress": null,
+    "zapAddress": null,
+    "blockchainId": "ethereum"
+   },
+   {
+    "address": "0x4DEcE678ceceb27446b35C672dC7d61F30bAD69E",
+    "lpTokenAddress": "0x4DEcE678ceceb27446b35C672dC7d61F30bAD69E",
+    "gaugeAddress": "0x95f00391cb5eebcd190eb58728b4ce23dbfa6ac1",
+    "coinsAddresses": [
+     "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+     "0xf939E0A03FB07F59A73314E73794Be0E57ac1b4E"
+    ],
+    "underlyingCoins": [],
+    "basePoolAddress": null,
+    "zapAddress": null,
+    "blockchainId": "ethereum"
+   },
+   {
+    "address": "0x625E92624Bc2D88619ACCc1788365A69767f6200",
+    "lpTokenAddress": "0x625E92624Bc2D88619ACCc1788365A69767f6200",
+    "gaugeAddress": "0xf69fb60b79e463384b40dbfdfb633ab5a863c9a2",
+    "coinsAddresses": [
+     "0x6c3ea9036406852006290770BEdFcAbA0e23A0e8",
+     "0xf939E0A03FB07F59A73314E73794Be0E57ac1b4E"
+    ],
+    "underlyingCoins": [],
+    "basePoolAddress": null,
+    "zapAddress": null,
+    "blockchainId": "ethereum"
+   },
+   {
+    "address": "0xbEbc44782C7dB0a1A60Cb6fe97d0b483032FF1C7",
+    "lpTokenAddress": "0x6c3F90f043a72FA612cbac8115EE7e52BDe6E490",
+    "gaugeAddress": "0xbfcf63294ad7105dea65aa58f8ae5be2d9d0952a",
+    "coinsAddresses": [
+     "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+     "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+     "0xdAC17F958D2ee523a2206206994597C13D831ec7"
+    ],
+    "underlyingCoins": [],
+    "basePoolAddress": null,
+    "zapAddress": null,
+    "blockchainId": "ethereum"
+   }
+  ]
+ }
+}
