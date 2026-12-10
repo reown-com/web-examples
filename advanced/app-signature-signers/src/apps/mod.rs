@@ -28,5 +28,6 @@ apps! {
     aave,
     compound,
     morpho,
+    sky,
     uniswap,
 }
