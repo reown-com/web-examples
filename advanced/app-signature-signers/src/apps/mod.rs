@@ -31,6 +31,7 @@ apps! {
     curve,
     morpho,
     oneinch,
+    safe,
     sky,
     spark,
     uniswap,
