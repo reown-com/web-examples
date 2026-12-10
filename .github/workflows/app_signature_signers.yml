@@ -1,0 +1,27 @@
+name: App Signature signers (Rust)
+
+on:
+  pull_request:
+    paths:
+      - "advanced/app-signature-signers/**"
+      - ".github/workflows/app_signature_signers.yml"
+
+defaults:
+  run:
+    working-directory: advanced/app-signature-signers
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: advanced/app-signature-signers
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      # Fork tests skip without RPC_URL_1.
+      - run: cargo test

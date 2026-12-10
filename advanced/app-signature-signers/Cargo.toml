@@ -1,0 +1,46 @@
+[workspace]
+
+[package]
+name = "app-signature-signers"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Example WalletConnect Verify v4 App Signature signer services (Uniswap reference policy)"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "app-signature-signer"
+path = "src/main.rs"
+
+[dependencies]
+alloy = { version = "2", features = [
+    "full",
+    "node-bindings",
+    "provider-debug-api",
+    "provider-anvil-api",
+    "rpc-types-trace",
+    "eip712",
+] }
+anyhow = "1"
+async-trait = "0.1"
+aws-config = { version = "1", features = ["behavior-version-latest"] }
+aws-sdk-kms = "1"
+axum = "0.8"
+base64 = "0.22"
+governor = "0.10"
+p384 = { version = "0.13", features = ["ecdsa", "jwk", "pkcs8"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["cors", "limit", "request-id", "trace", "timeout", "util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+url = "2"
+
+[dev-dependencies]
+http-body-util = "0.1"
