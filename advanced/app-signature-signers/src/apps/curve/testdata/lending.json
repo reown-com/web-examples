@@ -1,0 +1,22 @@
+{
+ "success": true,
+ "data": {
+  "lendingVaultData": [
+   {
+    "address": "0x8cf1DE26729cfB7137AF1A6B2a665e099EC319b5",
+    "controllerAddress": "0x1E0165DbD2019441aB7927C018701f3138114D71",
+    "ammAddress": "0x847D7a5e4Aa4b380043B2908C29a92E2e5157E64",
+    "gaugeAddress": "0x222d910ef37c06774e1edb9dc9459664f73776f0",
+    "blockchainId": "ethereum",
+    "assets": {
+     "borrowed": {
+      "address": "0xf939e0a03fb07f59a73314e73794be0e57ac1b4e"
+     },
+     "collateral": {
+      "address": "0x7f39c581f595b53c5cb19bd0b3f8da6c935e2ca0"
+     }
+    }
+   }
+  ]
+ }
+}
