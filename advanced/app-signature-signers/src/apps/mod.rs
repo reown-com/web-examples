@@ -27,5 +27,6 @@ macro_rules! apps {
 apps! {
     aave,
     compound,
+    morpho,
     uniswap,
 }
