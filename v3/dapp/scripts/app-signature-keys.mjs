@@ -140,8 +140,10 @@ APP_SIGNATURE_PRIVATE_JWK='${JSON.stringify(privJwk)}'
 
 # 2. Public: https://${host}/.well-known/did.json${out ? ` (written to ${out})` : ''}
 ${document}
-# and its TXT record
-_did.${host}. TXT "${txt}"
+# and its TXT record. TTL: a longer one means a DNS takeover takes longer to reach wallets, but
+# key rotations wait longer too. Start with 1 hour (3600); raise it toward 24 hours (86400) once
+# your keys are stable; lower it a day before a planned rotation.
+_did.${host}. 3600 IN TXT "${txt}"
 
 # 3. Relay, its static Verify v4 registry
 RELAY_VERIFY_V4_DOMAINS='${JSON.stringify(registry)}'`)
