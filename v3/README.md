@@ -52,7 +52,9 @@ Nimbus can sign every request it sends, and Ember shows who sent it as the Relay
 
 An unsigned request, one whose signature the Relay dropped (a key still pending, a project the domain doesn't allow, a key the domain no longer lists), or one over Sign v2, shows as "Unverified app".
 
-`/states` (`src/pages/states.tsx`) shows each of these screens with example data, no Relay needed: `http://localhost:3001/states`, or `/states?state=<name>` for one. A request whose signature is for another request never reaches Ember: the SDK drops it and answers Nimbus with an error.
+A wallet may block a known scam instead of warning about it: `PairSheet`'s `blockScams` shows "Request blocked" with only a Close button. Ember leaves it off and lets the user decide.
+
+`/states` (`src/pages/states.tsx`) shows each of these screens, the blocked one included, with example data, no Relay needed: `http://localhost:3001/states`, or `/states?state=<name>` for one. A request whose signature is for another request never reaches Ember: the SDK drops it and answers Nimbus with an error.
 
 **Signing on or off.** Nimbus's top bar has an **App Signatures: on/off** switch, remembered per host; `?appSignature=on` or `off` in the URL sets it too. It starts on for the hosts in `NEXT_PUBLIC_APP_SIGNATURE_DOMAINS`. It stands in for deploying the signing backend, or not: a domain sends unsigned until its backend is deployed, and a Domain Verified domain, which requires signatures, can be tried unsigned.
 

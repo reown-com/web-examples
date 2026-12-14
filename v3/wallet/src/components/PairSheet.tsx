@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { SessionTypes, SignClientTypes } from '@walletconnect/types'
 
-import { AppIdentity, appMetadataOf } from '@/components/AppIdentity'
+import { AppIdentity, appLabel, appMetadataOf } from '@/components/AppIdentity'
 import { Avatar, Sheet, SheetHead } from '@/components/ui'
 import type { Account } from '@/components/Accounts'
 import { isSanctioned, short, when } from '@/lib/common'
@@ -46,10 +46,16 @@ export function PairSheet({
   onPair,
   onAnswer,
   onAccounts,
-  onClose
+  onClose,
+  blockScams = false
 }: {
   state: PairState | null
   account?: Account
+  /**
+   * Block a request from a known scam instead of warning about it. Off in Ember, which shows the
+   * Known scam warning and lets the user decide; a wallet may block instead.
+   */
+  blockScams?: boolean
   onPair: (uri: string) => void
   onAnswer: (ok: boolean) => void
   onAccounts: () => void
@@ -100,6 +106,38 @@ export function PairSheet({
         <h3>Connected to {state.name}</h3>
         <p className="muted">You can return to the dApp.</p>
       </div>
+    )
+  } else if (blockScams && appMetadataOf(state.proposal).isScam) {
+    body = (
+      <>
+        <SheetHead title="Request blocked" onClose={onClose} />
+        <div className="req-hero" id="blocked">
+          <div className="stack" style={{ gap: 10, alignItems: 'center' }}>
+            <span className="app-icon placeholder" style={{ width: 64, height: 64 }}>
+              ⛔
+            </span>
+            <h3 style={{ margin: 0, textAlign: 'center' }}>
+              {appLabel(appMetadataOf(state.proposal))}
+            </h3>
+            <span className="badge warn" id="blocked-badge">
+              Blocked
+            </span>
+          </div>
+        </div>
+        <div className="callout warn" style={{ marginTop: 16 }}>
+          This domain is known to steal funds, so the request can&apos;t go ahead.
+        </div>
+        <div className="sheet-actions">
+          <button
+            className="btn secondary"
+            id="close"
+            style={{ gridColumn: '1 / -1' }}
+            onClick={onClose}
+          >
+            Close
+          </button>
+        </div>
+      </>
     )
   } else {
     const { params } = state.proposal

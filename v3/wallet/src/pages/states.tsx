@@ -30,8 +30,14 @@ const BUSINESS_VERIFIED: AppMetadata = {
   isScam: false
 }
 
-/** Each state: what `appMetadata` holds, and whether it's shown on a request (else a proposal). */
-const STATES: Record<string, { label: string; appMetadata: AppMetadata; request?: boolean }> = {
+/**
+ * Each state: what `appMetadata` holds, whether it's shown on a request (else a proposal), and
+ * whether the wallet blocks a known scam instead of warning about it.
+ */
+const STATES: Record<
+  string,
+  { label: string; appMetadata: AppMetadata; request?: boolean; blockScams?: boolean }
+> = {
   'business-verified': { label: 'Business verified', appMetadata: BUSINESS_VERIFIED },
   'domain-verified': {
     label: 'Domain verified',
@@ -44,6 +50,11 @@ const STATES: Record<string, { label: string; appMetadata: AppMetadata; request?
   scam: {
     label: 'Known scam',
     appMetadata: { isVerified: false, isScam: true }
+  },
+  blocked: {
+    label: 'Known scam, blocked by the wallet',
+    appMetadata: { domain: 'app.examp1e.com', isVerified: false, isScam: true },
+    blockScams: true
   },
   'look-alike': {
     label: 'Look-alike',
@@ -127,6 +138,7 @@ export default function States() {
         proposal: proposal(shown.appMetadata, Math.floor(Date.now() / 1000) + 300)
       }}
       account={ACCOUNT}
+      blockScams={shown.blockScams}
       onPair={noop}
       onAnswer={noop}
       onAccounts={noop}
