@@ -80,42 +80,95 @@ export const freshDomain = (label: string) =>
 
 const wellKnown = (domain: string) =>
   join(STATE, "well-known", `${domain}.json`);
-/** `*.localhost` has no DNS: the stack's domain server answers its TXT records from here. */
+/** `*.localhost` has no DNS: the stack's domain server answers its `_did` TXT records from here. */
 const txtRecords = (domain: string) => join(STATE, "txt", `${domain}.txt`);
 
-/** The TXT record at `_wc_domain_verify.<domain>` that vouches for a document's exact bytes. */
-export const txtValue = (document: string | Buffer) =>
-  `sha256=${createHash("sha256").update(document).digest("base64url")}`;
+// RFC 8785 (JCS) for what a did.json holds: strings, arrays, objects.
+const jcs = (v: unknown): string =>
+  v === null || typeof v !== "object"
+    ? JSON.stringify(v)
+    : Array.isArray(v)
+      ? `[${v.map(jcs).join(",")}]`
+      : `{${Object.keys(v)
+          .sort()
+          .map((k) => `${JSON.stringify(k)}:${jcs((v as any)[k])}`)
+          .join(",")}}`;
+
+function base58btc(bytes: Buffer): string {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let n = BigInt(`0x${bytes.toString("hex")}`);
+  let out = "";
+  while (n > BigInt(0)) {
+    out = alphabet[Number(n % BigInt(58))] + out;
+    n /= BigInt(58);
+  }
+  let zeros = 0;
+  while (zeros < bytes.length && bytes[zeros] === 0) zeros++;
+  return `z${"1".repeat(zeros)}${out}`;
+}
 
 /**
- * Publishes `domain`'s /.well-known/wc-domain-verify.json, naming the stack's organization (or
- * the given domain verification IDs instead), and its `_wc_domain_verify` TXT record with the
+ * The `_did.<domain>` TXT record that vouches for a did.json: `v=did1; did=<its id>; h=<hash>`,
+ * h being the base58btc sha2-256 multihash of the document's JCS form.
+ */
+export const txtValue = (doc: { id: string }) => {
+  const digest = createHash("sha256").update(jcs(doc)).digest();
+  return `v=did1; did=${doc.id}; h=${base58btc(Buffer.concat([Buffer.from([0x12, 0x20]), digest]))}`;
+};
+
+/**
+ * Publishes `domain`'s /.well-known/did.json (did:web), naming the stack's organization (or the
+ * given domain verification IDs instead) in its WalletConnectVerify service, with each key a
+ * JsonWebKey verification method named by its kid (`#e2e-1`), and its `_did` TXT record with the
  * document's hash: the service needs both. `txt: false` leaves the TXT record as it was (a change
  * of the web host alone, which no longer matches it).
  */
 export function publishDocument(
   domain: string,
-  publicJwks: JsonWebKey[],
+  publicJwks: (JsonWebKey & { kid?: string })[],
   {
     organizations = [DOMAIN_VERIFICATION_ID],
     txt = true,
   }: { organizations?: string[]; txt?: boolean } = {},
 ) {
+  const did = `did:web:${domain}`;
+  const methods = publicJwks.map(({ kid, kty, crv, x, y }) => ({
+    // Named by the key's kid, else its RFC 7638 thumbprint, as generators name it.
+    id: `${did}#${
+      kid ??
+      createHash("sha256")
+        .update(JSON.stringify({ crv, kty, x, y }))
+        .digest("base64url")
+    }`,
+    type: "JsonWebKey",
+    controller: did,
+    publicKeyJwk: { kty, crv, x, y, alg: "ES384", use: "sig" },
+  }));
   const doc = {
-    allowed_organizations: organizations,
-    allowed_projects: [PROJECT_ID],
-    keys: publicJwks,
+    "@context": ["https://www.w3.org/ns/did/v1"],
+    id: did,
+    verificationMethod: methods,
+    assertionMethod: methods.map((m) => m.id),
+    service: [
+      {
+        id: `${did}#walletconnect`,
+        type: "WalletConnectVerify",
+        serviceEndpoint: {
+          allowed_organizations: organizations,
+          allowed_projects: [PROJECT_ID],
+        },
+      },
+    ],
   };
-  const body = JSON.stringify(doc, null, 2);
-  writeFileSync(wellKnown(domain), body);
+  writeFileSync(wellKnown(domain), `${JSON.stringify(doc, null, 2)}\n`);
   if (txt) {
     mkdirSync(dirname(txtRecords(domain)), { recursive: true });
-    writeFileSync(txtRecords(domain), `${txtValue(body)}\n`);
+    writeFileSync(txtRecords(domain), `${txtValue(doc)}\n`);
   }
   return doc;
 }
 
-/** Removes the document and its TXT record. */
+/** Removes the did.json and its TXT record. */
 export function unpublishDocument(domain: string) {
   rmSync(wellKnown(domain), { force: true });
   rmSync(txtRecords(domain), { force: true });

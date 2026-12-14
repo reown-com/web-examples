@@ -64,11 +64,13 @@ Nimbus signs its Sign v2 traffic too (the fallback offer and requests on a v2 se
 
 1. Make a key pair for the host the app runs on:
    ```bash
-   cd v3/dapp && node scripts/app-signature-keys.mjs localhost
+   cd v3/dapp && node scripts/app-signature-keys.mjs localhost \
+     --org wc_domain_verification_organization_… --out did.json
    ```
+   `--org` is your organisation's verification ID, from the Dashboard's Domain verification page; the organization service refuses a document that allows none. `--project` (repeatable) limits the document to project verification IDs.
    It prints three things:
    - the app's env, for `v3/dapp/.env.local`;
-   - `wc-domain-verify.json`, `{ allowed_organizations, keys }`, for `https://<host>/.well-known/`;
+   - `did.json`, the host's did:web DID document (the key as a `JsonWebKey` verification method in `assertionMethod`, the organisations and projects in a `WalletConnectVerify` service), for `https://<host>/.well-known/did.json`, and its TXT record at `_did.<host>`: `v=did1; did=did:web:<host>; h=<hash of the document's JCS form>`;
    - `RELAY_VERIFY_V4_DOMAINS`, the Relay's static registry entry.
 2. Deploy the Relay's Verify v4 branch to a dev slot with that `RELAY_VERIFY_V4_DOMAINS`.
 3. Point both apps at the slot: `NEXT_PUBLIC_RELAY_URL=https://pool-N.dev-relay.walletconnect.com` in each `.env.local`.

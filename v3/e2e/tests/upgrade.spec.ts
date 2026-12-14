@@ -115,11 +115,11 @@ test("walk an app up: Default → Domain verified → Business verified (→ Sec
       "upgrade-1-nimbus-signatures-off",
     );
 
-    // 2. It publishes its domain file: the organization's verification ID and its public key.
+    // 2. It publishes its did.json: the organization's verification ID and its public key.
     publishDocument(domain, [keys.app.publicJwk]);
     const file = await context.newPage();
-    await file.goto(`http://${domain}:8399/.well-known/wc-domain-verify.json`);
-    await expect(file.locator("body")).toContainText("allowed_organizations");
+    await file.goto(`http://${domain}:8399/.well-known/did.json`);
+    await expect(file.locator("body")).toContainText("WalletConnectVerify");
     await shot(file, testInfo, "upgrade-2-domain-file");
 
     // 3. The organization adds the domain and refreshes it.
