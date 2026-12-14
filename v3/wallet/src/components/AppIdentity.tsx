@@ -9,12 +9,24 @@ export interface AppMetadata {
   domain?: string
   name?: string
   icon?: string
-  /** The reviewed business behind the app: only for Business verified. */
-  organizationName?: string
+  /** WalletConnect reviewed the business behind the app: Business verified. */
   isVerified: boolean
+  /** WalletConnect flags the domain as a scam. */
   isScam: boolean
+  /** The domain of a well-known verified app that this app's domain resembles. */
   isSimilarTo?: string
 }
+
+/** The states a wallet shows (on top of each, the Known scam and Look-alike warnings). */
+export type AppState = 'Business verified' | 'Domain verified' | 'Unverified'
+
+/**
+ * Business verified: the domain, with the name and icon WalletConnect reviewed. Domain verified:
+ * the domain only. Unverified: no domain, as the app's request was unsigned or WalletConnect
+ * couldn't vouch for its signature.
+ */
+export const appState = (v: AppMetadata): AppState =>
+  !v.domain ? 'Unverified' : v.isVerified ? 'Business verified' : 'Domain verified'
 
 const UNVERIFIED: AppMetadata = { isVerified: false, isScam: false }
 
@@ -27,8 +39,8 @@ export const appLabel = (v: AppMetadata) => v.name || v.domain || 'Unverified ap
 
 /**
  * Renders whatever `appMetadata` has: the domain if there is one, the name and icon if there
- * are, a badge when verified, and warnings for scams and look-alikes. Nothing else identifies the
- * app.
+ * are, the state (Business verified, Domain verified or Unverified), and warnings for scams and
+ * look-alikes, which apply on top of any state. Nothing else identifies the app.
  */
 export function AppIdentity({
   appMetadata: v,
@@ -37,8 +49,14 @@ export function AppIdentity({
   appMetadata: AppMetadata
   size?: number
 }) {
+  const state = appState(v)
   return (
-    <div className="stack" style={{ gap: 10, alignItems: 'center' }} id="app-identity">
+    <div
+      className="stack"
+      style={{ gap: 10, alignItems: 'center' }}
+      id="app-identity"
+      data-state={state}
+    >
       {v.icon || v.name ? (
         <AppIcon src={v.icon} size={size} name={v.name || v.domain} />
       ) : (
@@ -46,35 +64,38 @@ export function AppIdentity({
           {v.domain ? '🌐' : '?'}
         </span>
       )}
-      <div style={{ textAlign: 'center' }}>
-        <h3 style={{ margin: 0, display: 'inline' }}>{appLabel(v)}</h3>
-        {v.organizationName && (
-          <span id="app-business">
-            {' '}
-            · by <strong>{v.organizationName}</strong> ✓
-          </span>
-        )}
-      </div>
+      <h3 style={{ margin: 0, textAlign: 'center' }}>{appLabel(v)}</h3>
       {v.name && v.domain && <span className="from">{v.domain}</span>}
-      {v.isVerified && (
+      {state === 'Business verified' && (
         <span className="badge ok" id="verified-badge">
-          ✓ Verified
+          ✓ Business verified
         </span>
       )}
-      {!v.domain && (
-        <p className="muted" style={{ fontSize: 13, textAlign: 'center' }}>
-          Nothing confirms who sent this: the app didn&apos;t sign it.
-        </p>
+      {state === 'Domain verified' && (
+        <span className="badge neutral" id="domain-badge">
+          Domain verified
+        </span>
+      )}
+      {state === 'Unverified' && (
+        <>
+          <span className="badge neutral" id="unverified-badge">
+            Unverified
+          </span>
+          <p className="muted" style={{ fontSize: 13, textAlign: 'center' }}>
+            Nothing confirms who sent this: the app didn&apos;t sign it, or WalletConnect
+            couldn&apos;t vouch for its signature.
+          </p>
+        </>
       )}
       {v.isScam && (
         <div className="callout warn" id="scam-warning">
-          <strong>Known scam.</strong> The Relay flags this app as malicious.
+          <strong>Known scam.</strong> WalletConnect flags this app as malicious.
         </div>
       )}
       {v.isSimilarTo && (
         <div className="callout amber" id="similar-warning">
-          This app looks like <strong>{v.isSimilarTo}</strong>, but isn&apos;t it. Check the
-          address.
+          <strong>Look-alike.</strong> This app looks like <strong>{v.isSimilarTo}</strong>, but
+          isn&apos;t it. Check the address.
         </div>
       )}
     </div>

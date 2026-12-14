@@ -367,7 +367,7 @@ export async function setFacts(domain: string, facts: DomainFacts) {
     );
 }
 
-/** The reviewed business of the stack's organization ("by …"). */
+/** The business name the stack's organization review sets (the local review control needs one; wallets don't show it). */
 export const VERIFIED_BUSINESS = "Verify v4 Local Inc.";
 export const VERIFIED_ICON = "https://walletconnect.com/favicon.ico";
 

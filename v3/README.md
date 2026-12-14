@@ -45,12 +45,14 @@ Nimbus can sign every request it sends, and Ember shows who sent it as the Relay
 
 **Ember.** It shows who sent a proposal, request or session from the SDK's `appMetadata` only, never from the app's own name, URL or icon, which the SDK no longer exposes to wallets. It renders whatever is present:
 
-- **the domain,** when the app's signature checked out;
-- **the name and icon,** when WalletConnect reviewed the app;
-- **a "✓ Verified" badge** when `isVerified`;
-- **warning banners** for `isScam` and `isSimilarTo`, whatever else is present.
+- **Business verified:** the reviewed name and icon, the domain, and a "✓ Business verified" badge (`isVerified`);
+- **Domain verified:** the domain, when the app's signature checked out but WalletConnect hasn't reviewed the business;
+- **Unverified:** "Unverified app", with no name or icon, when nothing vouches for the request;
+- on top of any of them, a **Known scam** warning (`isScam`) and a **Look-alike** warning naming the domain it resembles (`isSimilarTo`: "This app looks like app.example.com, but isn't it. Check the address.").
 
-An unsigned request, or one over Sign v2, shows as "Unverified app". A request whose signature is for another request never reaches Ember: the SDK drops it and answers Nimbus with an error.
+An unsigned request, one whose signature the Relay dropped (a key still pending, a project the domain doesn't allow, a key the domain no longer lists), or one over Sign v2, shows as "Unverified app".
+
+`/states` (`src/pages/states.tsx`) shows each of these screens with example data, no Relay needed: `http://localhost:3001/states`, or `/states?state=<name>` for one. A request whose signature is for another request never reaches Ember: the SDK drops it and answers Nimbus with an error.
 
 **Signing on or off.** Nimbus's top bar has an **App Signatures: on/off** switch, remembered per host; `?appSignature=on` or `off` in the URL sets it too. It starts on for the hosts in `NEXT_PUBLIC_APP_SIGNATURE_DOMAINS`. It stands in for deploying the signing backend, or not: a domain sends unsigned until its backend is deployed, and a Domain Verified domain, which requires signatures, can be tried unsigned.
 
