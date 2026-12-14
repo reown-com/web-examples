@@ -1,14 +1,17 @@
 import { AppIcon } from '@/components/ui'
 
 /**
- * Who sent a proposal or request, as the Relay vouches for it (Verify v4): the SDK's
- * `appMetadata`. Every field comes from the Relay, never from the app's own metadata. Newer than
- * the SDK's published types, so declared here.
+ * Who sent a proposal or request, as WalletConnect vouches for it (Verify v4), in the terms Ember
+ * shows. The SDK puts the verified identity in the app's usual metadata (`name`, `url`, `icons`,
+ * `organizationName`: empty without it, never what the app claimed) and the flags in
+ * `verifyContext.verified` (`isScam`, `isSimilarTo`).
  */
 export interface AppMetadata {
   domain?: string
   name?: string
   icon?: string
+  /** The legal name of the app's organization as WalletConnect reviewed it: Business verified only. */
+  organizationName?: string
   /** WalletConnect reviewed the business behind the app: Business verified. */
   isVerified: boolean
   /** WalletConnect flags the domain as a scam. */
@@ -16,6 +19,86 @@ export interface AppMetadata {
   /** The domain of a well-known verified app that this app's domain resembles. */
   isSimilarTo?: string
 }
+
+/** The app's metadata as the SDK hands it to a wallet. */
+interface Metadata {
+  name?: string
+  url?: string
+  icons?: string[]
+  organizationName?: string
+}
+/** `verifyContext.verified`: the flags. */
+export interface Flags {
+  isScam?: boolean
+  isSimilarTo?: string
+  organizationName?: string
+}
+
+const hostOf = (url?: string) => {
+  try {
+    return url ? new URL(url).hostname : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Reads the identity from the SDK's metadata and flags: the domain is `url`'s host (empty `url`:
+ * unverified), and the app is Business verified once WalletConnect reviewed it (`name` set).
+ */
+export function appMetadataFrom(metadata?: Metadata, flags?: Flags): AppMetadata {
+  const domain = hostOf(metadata?.url)
+  const name = (domain && metadata?.name) || undefined
+  const organizationName =
+    (name && (metadata?.organizationName || flags?.organizationName)) || undefined
+  return {
+    ...(domain && { domain }),
+    ...(name && { name }),
+    ...(domain && metadata?.icons?.[0] && { icon: metadata.icons[0] }),
+    ...(organizationName && { organizationName }),
+    isVerified: !!name,
+    isScam: flags?.isScam === true,
+    ...(flags?.isSimilarTo && { isSimilarTo: flags.isSimilarTo })
+  }
+}
+
+type WithVerifyContext = { verifyContext?: { verified?: Flags } }
+
+/** A `session_proposal`'s app: `params.proposer.metadata` and `verifyContext`. */
+export const appMetadataOfProposal = (
+  p: WithVerifyContext & { params: { proposer: { metadata: Metadata } } }
+) => appMetadataFrom(p.params.proposer.metadata, p.verifyContext?.verified)
+
+/** A `session_request`'s app: its session's `peer.metadata`, and the request's `verifyContext`. */
+export const appMetadataOfRequest = (
+  r: WithVerifyContext,
+  session?: { peer: { metadata: Metadata } }
+) => appMetadataFrom(session?.peer.metadata, r.verifyContext?.verified)
+
+const FLAGS = 'demo-wallet:session-flags'
+const storedFlags = (): Record<string, Flags> => {
+  try {
+    return JSON.parse(localStorage.getItem(FLAGS) ?? '{}')
+  } catch {
+    return {}
+  }
+}
+/**
+ * A session keeps no `verifyContext`: Ember remembers its proposal's flags (`isScam`,
+ * `isSimilarTo`) by session topic, to show them on the session.
+ */
+export function rememberFlags(topic: string, flags?: Flags) {
+  if (!flags) return
+  const { isScam, isSimilarTo } = flags
+  localStorage.setItem(
+    FLAGS,
+    JSON.stringify({ ...storedFlags(), [topic]: { isScam, isSimilarTo } })
+  )
+}
+
+/** A session's app: `peer.metadata`, and the flags its proposal had. */
+export const appMetadataOfSession = (s: { topic: string; peer: { metadata: Metadata } }) =>
+  appMetadataFrom(s.peer.metadata, storedFlags()[s.topic])
 
 /** The states a wallet shows (on top of each, the Known scam and Look-alike warnings). */
 export type AppState = 'Business verified' | 'Domain verified' | 'Unverified'
@@ -27,12 +110,6 @@ export type AppState = 'Business verified' | 'Domain verified' | 'Unverified'
  */
 export const appState = (v: AppMetadata): AppState =>
   !v.domain ? 'Unverified' : v.isVerified ? 'Business verified' : 'Domain verified'
-
-const UNVERIFIED: AppMetadata = { isVerified: false, isScam: false }
-
-/** An event's or session's `appMetadata`. An SDK without Verify v4 has none: unverified. */
-export const appMetadataOf = (from: unknown): AppMetadata =>
-  (from as { appMetadata?: AppMetadata } | undefined)?.appMetadata ?? UNVERIFIED
 
 /** What to call the app in one line: its reviewed name, else its domain. */
 export const appLabel = (v: AppMetadata) => v.name || v.domain || 'Unverified app'
@@ -64,7 +141,15 @@ export function AppIdentity({
           {v.domain ? '🌐' : '?'}
         </span>
       )}
-      <h3 style={{ margin: 0, textAlign: 'center' }}>{appLabel(v)}</h3>
+      <div style={{ textAlign: 'center' }}>
+        <h3 style={{ margin: 0, display: 'inline' }}>{appLabel(v)}</h3>
+        {v.organizationName && (
+          <span id="app-business">
+            {' '}
+            · by <strong>{v.organizationName}</strong> ✓
+          </span>
+        )}
+      </div>
       {v.name && v.domain && <span className="from">{v.domain}</span>}
       {state === 'Business verified' && (
         <span className="badge ok" id="verified-badge">

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import Head from 'next/head'
 
 import type { Account } from '@/components/Accounts'
-import type { AppMetadata } from '@/components/AppIdentity'
+import { appMetadataFrom, type Flags } from '@/components/AppIdentity'
 import { PairSheet, type Proposal } from '@/components/PairSheet'
 import { RequestSheet, type Request } from '@/components/RequestSheet'
 
@@ -22,47 +22,55 @@ const ACCOUNT: Account = {
   address: '0x5A0b54D5dc17e0AadC383d2db43B0a0D3E029c4c'
 }
 
-const BUSINESS_VERIFIED: AppMetadata = {
-  domain: DOMAIN,
-  name: 'Example App',
-  icon: ICON,
-  isVerified: true,
-  isScam: false
+/** What the SDK hands a wallet: the app's metadata, and `verifyContext.verified`'s flags. */
+interface Fixture {
+  metadata: { name: string; url: string; icons: string[]; organizationName?: string }
+  flags: Flags
+}
+const unverified = (flags: Flags = {}): Fixture => ({
+  metadata: { name: '', url: '', icons: [] },
+  flags
+})
+const BUSINESS_VERIFIED: Fixture = {
+  metadata: {
+    name: 'Example App',
+    url: `https://${DOMAIN}`,
+    icons: [ICON],
+    organizationName: 'Example Inc.'
+  },
+  flags: { organizationName: 'Example Inc.' }
 }
 
 /**
- * Each state: what `appMetadata` holds, whether it's shown on a request (else a proposal), and
+ * Each state: what the SDK hands Ember, whether it's shown on a request (else a proposal), and
  * whether the wallet blocks a known scam instead of warning about it.
  */
 const STATES: Record<
   string,
-  { label: string; appMetadata: AppMetadata; request?: boolean; blockScams?: boolean }
+  { label: string; fixture: Fixture; request?: boolean; blockScams?: boolean }
 > = {
-  'business-verified': { label: 'Business verified', appMetadata: BUSINESS_VERIFIED },
+  'business-verified': { label: 'Business verified', fixture: BUSINESS_VERIFIED },
   'domain-verified': {
     label: 'Domain verified',
-    appMetadata: { domain: DOMAIN, isVerified: false, isScam: false }
+    fixture: { metadata: { name: '', url: `https://${DOMAIN}`, icons: [] }, flags: {} }
   },
   unverified: {
     label: 'Unverified (unsigned, or signature dropped)',
-    appMetadata: { isVerified: false, isScam: false }
+    fixture: unverified()
   },
-  scam: {
-    label: 'Known scam',
-    appMetadata: { isVerified: false, isScam: true }
-  },
+  scam: { label: 'Known scam', fixture: unverified({ isScam: true }) },
   blocked: {
     label: 'Known scam, blocked by the wallet',
-    appMetadata: { domain: 'app.examp1e.com', isVerified: false, isScam: true },
+    fixture: {
+      metadata: { name: '', url: 'https://app.examp1e.com', icons: [] },
+      flags: { isScam: true }
+    },
     blockScams: true
   },
-  'look-alike': {
-    label: 'Look-alike',
-    appMetadata: { isVerified: false, isScam: false, isSimilarTo: DOMAIN }
-  },
+  'look-alike': { label: 'Look-alike', fixture: unverified({ isSimilarTo: DOMAIN }) },
   'signed-request': {
     label: 'Signed request, same identity',
-    appMetadata: BUSINESS_VERIFIED,
+    fixture: BUSINESS_VERIFIED,
     request: true
   }
 }
@@ -70,7 +78,7 @@ const STATES: Record<
 const hex = (text: string) =>
   `0x${Array.from(new TextEncoder().encode(text), b => b.toString(16).padStart(2, '0')).join('')}`
 
-function proposal(appMetadata: AppMetadata, expiryTimestamp: number): Proposal {
+function proposal({ metadata, flags }: Fixture, expiryTimestamp: number): Proposal {
   return {
     id: 1,
     params: {
@@ -78,7 +86,7 @@ function proposal(appMetadata: AppMetadata, expiryTimestamp: number): Proposal {
       expiryTimestamp,
       pairingTopic: '',
       relays: [{ protocol: 'irn' }],
-      proposer: { publicKey: '', metadata: { name: '', description: '', url: '', icons: [] } },
+      proposer: { publicKey: '', metadata: { description: '', ...metadata } },
       requiredNamespaces: {},
       optionalNamespaces: {
         eip155: {
@@ -88,16 +96,19 @@ function proposal(appMetadata: AppMetadata, expiryTimestamp: number): Proposal {
         }
       }
     },
-    appMetadata
+    verifyContext: {
+      verified: { origin: metadata.url, validation: metadata.url ? 'VALID' : 'UNKNOWN', ...flags }
+    }
   } as unknown as Proposal
 }
 
-const request = (appMetadata: AppMetadata): Request => ({
+const request = ({ metadata, flags }: Fixture): Request => ({
   id: 1,
   topic: '',
   chainId: 'eip155:1',
   request: { method: 'personal_sign', params: [hex('Sign in to Example App'), ACCOUNT.address] },
-  appMetadata
+  // As Ember reads a request: its session's peer metadata, and the request's verifyContext.
+  appMetadata: appMetadataFrom(metadata, flags)
 })
 
 export default function States() {
@@ -126,7 +137,7 @@ export default function States() {
   return shown.request ? (
     <RequestSheet
       open
-      request={request(shown.appMetadata)}
+      request={request(shown.fixture)}
       pending={1}
       canSign={() => true}
       onAnswer={noop}
@@ -135,7 +146,7 @@ export default function States() {
     <PairSheet
       state={{
         phase: 'proposal',
-        proposal: proposal(shown.appMetadata, Math.floor(Date.now() / 1000) + 300)
+        proposal: proposal(shown.fixture, Math.floor(Date.now() / 1000) + 300)
       }}
       account={ACCOUNT}
       blockScams={shown.blockScams}

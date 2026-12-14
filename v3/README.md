@@ -43,11 +43,11 @@ Nimbus can sign every request it sends, and Ember shows who sent it as the Relay
 - **Policy: intent, not requests** (`src/lib/policy.ts`). It signs a connection, a ping, and only `personal_sign`, `eth_signTypedData_v4` and `eth_sendTransaction`. Value may go only to the connected account itself or to Nimbus's own contracts (`NEXT_PUBLIC_NIMBUS_CONTRACTS`, a demo vault by default), ERC-20 transfers and approvals included; any other call is refused. It reads the very `requestJson` string it hashes into `sub`, never a separately supplied object. Nimbus shows the refusal ("Not signed") and sends nothing.
 - **The JWT.** ES384 (ECDSA P-384, SHA-384; ES256 is refused), with the key in `APP_SIGNATURE_PRIVATE_JWK`. The claims are `iss`, the host; `sub`, base64url SHA-256 of the request JSON exactly as the SDK sends it; `cnx`, on Sign v3, the connection the SDK names (the connectionId, or the proposal's bindingPub), copied verbatim, which the Relay requires so a signature can't be replayed on another connection; and `exp`, 2 minutes. `sub` always covers the plaintext, Sign v2 and sealed messages included, so the backend signs only a request it has read. No claim covers the encrypted bytes, which the backend couldn't check; the wallet's `sub` check binds the JWT to the content. A send retried after its JWT expired asks the backend again; wallets never check `exp`.
 
-**Ember.** It shows who sent a proposal, request or session from the SDK's `appMetadata` only, never from the app's own name, URL or icon, which the SDK no longer exposes to wallets. It renders whatever is present:
+**Ember.** It shows who sent a proposal, request or session from what the SDK vouches for: the app's usual metadata, whose `name`, `url`, `icons` and `organizationName` WalletConnect sets (empty without it, never what the app claimed), and `verifyContext.verified`'s `isScam` and `isSimilarTo` (`params.proposer.metadata` and `verifyContext` on `session_proposal`; the session's `peer.metadata` and the request's `verifyContext` on `session_request`). A session keeps no `verifyContext`, so Ember remembers its proposal's flags. It renders:
 
-- **Business verified:** the reviewed name and icon, the domain, and a "✓ Business verified" badge (`isVerified`);
-- **Domain verified:** the domain, when the app's signature checked out but WalletConnect hasn't reviewed the business;
-- **Unverified:** "Unverified app", with no name or icon, when nothing vouches for the request;
+- **Business verified** (`name` set): "<name> · by <organization's reviewed legal name> ✓", the reviewed icon, the domain, and a "✓ Business verified" badge;
+- **Domain verified** (`url` set, `name` empty): the domain, when the app's signature checked out but WalletConnect hasn't reviewed the business;
+- **Unverified** (`url` empty): "Unverified app", with no name or icon, when nothing vouches for the request;
 - on top of any of them, a **Known scam** warning (`isScam`) and a **Look-alike** warning naming the domain it resembles (`isSimilarTo`: "This app looks like app.example.com, but isn't it. Check the address.").
 
 An unsigned request, one whose signature the Relay dropped (a key still pending, a project the domain doesn't allow, a key the domain no longer lists), or one over Sign v2, shows as "Unverified app".
@@ -84,7 +84,7 @@ Nimbus signs its Sign v2 traffic too (the fallback offer and requests on a v2 se
    - `RELAY_VERIFY_V4_DOMAINS`, the Relay's static registry entry, with the domain Monitoring (`requireSignatures` and `requireSignedConnections` both `true` make it Domain Verified).
 2. Deploy the Relay's Verify v4 branch to a dev slot with that `RELAY_VERIFY_V4_DOMAINS`.
 3. Point both apps at the slot: `NEXT_PUBLIC_RELAY_URL=https://pool-N.dev-relay.walletconnect.com` in each `.env.local`.
-4. Install an `@walletconnect/sign-client` build with Verify v4 in both apps, then `pnpm dev`. The published `2.26.1-canary-2` predates it: Nimbus would send nothing signed, and Ember would show every app as "Unverified app".
+4. Install an `@walletconnect/sign-client` build with Verify v4 in both apps, then `pnpm dev`. The published `2.26.1-canary-2` predates it: Nimbus would send nothing signed, and Ember would show the name, URL and icon each app claims for itself, which nothing vouches for.
 5. In Nimbus, click **Sign in as demo user**, connect, then send ETH to **Someone else** to see a refused signature.
 
 ## Configuration

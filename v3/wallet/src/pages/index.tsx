@@ -3,7 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SessionTypes } from '@walletconnect/types'
 
 import { AccountsSheet, KEY, sanctionBadge, useAccounts } from '@/components/Accounts'
-import { appLabel, appMetadataOf } from '@/components/AppIdentity'
+import {
+  appLabel,
+  appMetadataOfProposal,
+  appMetadataOfRequest,
+  appMetadataOfSession,
+  rememberFlags
+} from '@/components/AppIdentity'
 import { namespacesFor, PairSheet, type PairState } from '@/components/PairSheet'
 import { describe, RequestSheet, type Request } from '@/components/RequestSheet'
 import {
@@ -103,7 +109,7 @@ export default function Ember() {
     refresh()
     const gone = ({ topic }: { topic: string }) => {
       const s = sessionsRef.current.find(x => x.topic === topic)
-      toast(`${s ? appLabel(appMetadataOf(s)) : 'The app'} disconnected`, 'warn')
+      toast(`${s ? appLabel(appMetadataOfSession(s)) : 'The app'} disconnected`, 'warn')
       setQueue(q => q.filter(r => r.topic !== topic))
       refresh()
     }
@@ -112,14 +118,17 @@ export default function Ember() {
       ['session_proposal', proposal => setPair({ phase: 'proposal', proposal })],
       [
         'session_request',
-        (args: { id: number; topic: string; params: any }) => {
+        (args: { id: number; topic: string; params: any; verifyContext?: any }) => {
           const { id, topic, params } = args
           const r: Request = {
             id,
             topic,
             chainId: params.chainId,
             request: params.request,
-            appMetadata: appMetadataOf(args)
+            appMetadata: appMetadataOfRequest(
+              args,
+              client.session.getAll().find(x => x.topic === topic)
+            )
           }
           setQueue(q => [...q, r])
           if (!openRef.current) openRequest(r)
@@ -165,14 +174,15 @@ export default function Ember() {
   async function answerProposal(ok: boolean) {
     if (!sdk || pair?.phase !== 'proposal' || !current) return
     const { id, params } = pair.proposal
-    const name = appLabel(appMetadataOf(pair.proposal))
+    const name = appLabel(appMetadataOfProposal(pair.proposal))
     setPair({ ...pair, busy: true })
     try {
       if (ok) {
-        const { acknowledged } = await sdk.client.approve({
+        const { topic, acknowledged } = await sdk.client.approve({
           id,
           namespaces: namespacesFor(params, current.address)
         })
+        rememberFlags(topic, pair.proposal.verifyContext?.verified)
         await acknowledged()
       } else await sdk.client.reject({ id, reason: USER_REJECTED })
       log('call', { [ok ? 'approve' : 'reject']: id })
@@ -241,8 +251,8 @@ export default function Ember() {
       await sdk.client.disconnect({ topic: s.topic, reason: USER_DISCONNECTED })
       record({
         glyph: '⏏',
-        title: `Disconnected ${appLabel(appMetadataOf(s))}`,
-        sub: appMetadataOf(s).domain ?? 'unverified',
+        title: `Disconnected ${appLabel(appMetadataOfSession(s))}`,
+        sub: appMetadataOfSession(s).domain ?? 'unverified',
         status: ['Closed', 'neutral']
       })
     } catch (e) {
@@ -259,7 +269,7 @@ export default function Ember() {
         chainId: 'eip155:1',
         event: { name: 'chainChanged', data: 1 }
       })
-      toast(`Sent chainChanged to ${appLabel(appMetadataOf(s))}`, 'ok')
+      toast(`Sent chainChanged to ${appLabel(appMetadataOfSession(s))}`, 'ok')
     } catch (e) {
       toast(explain(e), 'warn')
     }
@@ -343,7 +353,7 @@ export default function Ember() {
               <div className="list">
                 {sessions.map(s => {
                   const account = s.namespaces?.eip155?.accounts?.[0]?.split(':')[2] ?? ''
-                  const v = appMetadataOf(s)
+                  const v = appMetadataOfSession(s)
                   return (
                     <div key={s.topic} className="list-item">
                       <AppIcon src={v.icon} size={40} name={v.name || v.domain} />

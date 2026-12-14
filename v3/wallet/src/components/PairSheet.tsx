@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { SessionTypes, SignClientTypes } from '@walletconnect/types'
 
-import { AppIdentity, appLabel, appMetadataOf } from '@/components/AppIdentity'
+import { AppIdentity, appLabel, appMetadataOfProposal } from '@/components/AppIdentity'
 import { Avatar, Sheet, SheetHead } from '@/components/ui'
 import type { Account } from '@/components/Accounts'
 import { isSanctioned, short, when } from '@/lib/common'
@@ -107,7 +107,7 @@ export function PairSheet({
         <p className="muted">You can return to the dApp.</p>
       </div>
     )
-  } else if (blockScams && appMetadataOf(state.proposal).isScam) {
+  } else if (blockScams && appMetadataOfProposal(state.proposal).isScam) {
     body = (
       <>
         <SheetHead title="Request blocked" onClose={onClose} />
@@ -117,7 +117,7 @@ export function PairSheet({
               ⛔
             </span>
             <h3 style={{ margin: 0, textAlign: 'center' }}>
-              {appLabel(appMetadataOf(state.proposal))}
+              {appLabel(appMetadataOfProposal(state.proposal))}
             </h3>
             <span className="badge warn" id="blocked-badge">
               Blocked
@@ -147,7 +147,7 @@ export function PairSheet({
       <>
         <SheetHead title="Connection request" onClose={onClose} />
         <div className="req-hero">
-          <AppIdentity appMetadata={appMetadataOf(state.proposal)} />
+          <AppIdentity appMetadata={appMetadataOfProposal(state.proposal)} />
           <p className="muted" style={{ fontSize: 14 }}>
             wants to connect to your wallet
           </p>
