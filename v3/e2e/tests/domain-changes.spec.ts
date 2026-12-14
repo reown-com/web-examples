@@ -1,124 +1,179 @@
-// What an organization allowed on a domain can do about changes it didn't make, from the
-// Dashboard's verification page: contest a held key (the hold is cancelled, and the key needs a
-// new refresh and a new 24-hour hold), and confirm that an organization the domain dropped left on
-// purpose (it is no longer told about the domain).
+// Changes on a verified domain, through the organization API as the Dashboard calls it. Any change
+// to the domain's keys, projects or organizations that a Refresh (or the periodic re-check) detects
+// is a pending change: it applies on its own 24 hours after it was detected. Until then a new key
+// is Pending, and its signatures are dropped, not refused: the request is handled as unsigned
+// (on these Monitoring domains, delivered as an unverified app). An
+// organization on file before the change can approve it at once, or reject it once (the last
+// approved file then stays for 7 days). As a last resort, an organization on file can block the
+// domain's traffic for 24 hours, and lift the block at once.
 //
-// Needs DASHBOARD_PASSWORD for the local Dashboard. Each test refreshes its domain more than once,
-// so it waits out the one-refresh-a-minute limit (the removal twice).
+// Each test refreshes its domain more than once, so it waits out the one-refresh-a-minute limit.
 import { expect, test } from "@playwright/test";
 
-import { Dashboard, dashboardCredentials } from "../lib/dashboard";
+import { connectFrom, expectConnection } from "../lib/domains";
 import {
+  approveChange,
+  blockDomain,
   createOrganization,
-  DOMAIN_VERIFICATION_ID,
   domainRecord,
+  enrol,
   freshDomain,
   keys,
+  liftBlock,
+  ORGANIZATION_ID,
   publishDocument,
   refreshDomain,
-  refreshDomainAs,
-  setKeyHold,
+  rejectChange,
   unpublishDocument,
 } from "../lib/stack";
 
-test.describe("changes on a domain, from the Dashboard", () => {
-  test.skip(!dashboardCredentials(), "needs DASHBOARD_PASSWORD");
+const DAY = 24 * 3600 * 1000;
+
+/**
+ * Enrols `domain` with the app key, then publishes the app key and `other` and refreshes: a pending
+ * change adding `other`. Returns the record.
+ */
+async function rotate(domain: string) {
+  await enrol(domain, [keys.app.publicJwk]);
+  publishDocument(domain, [keys.app.publicJwk, keys.other.publicJwk]);
+  const r = await refreshDomain(domain);
+  expect(r.status, JSON.stringify(r.body)).toBe(200);
+  return r.body;
+}
+
+test.describe("changes on a domain", () => {
   test.setTimeout(300_000);
 
-  test.afterEach(async () => {
-    await setKeyHold(0);
-  });
-
-  test("contest a held key: it's cancelled, and the domain keeps only its active key", async ({
-    browser,
-  }, testInfo) => {
-    const domain = freshDomain("contest");
-    const dashboard = await Dashboard.signIn(browser);
+  test("key rotation: the new key is a pending change, dropped until approved, then signs", async ({
+    context,
+  }) => {
+    const domain = freshDomain("rotate");
     try {
-      await setKeyHold(0);
-      publishDocument(domain, [keys.app.publicJwk]);
-      await dashboard.addDomain(domain);
-      expect((await refreshDomain(domain)).body.status).toBe("verified");
-
-      // A new key appears on the domain, and is held.
-      await setKeyHold(3_600);
-      publishDocument(domain, [keys.app.publicJwk, keys.other.publicJwk]);
-      const held = await refreshDomain(domain);
-      expect(held.status, JSON.stringify(held.body)).toBe(200);
-
-      await dashboard.openVerification(domain);
-      const changes = dashboard.changes();
-      await expect(changes).toContainText(`New key ${keys.other.kid}`);
-      await testInfo.attach("changes", {
-        body: await dashboard.page.screenshot(),
-        contentType: "image/png",
+      const record = await rotate(domain);
+      const change = record.pendingChange;
+      expect(change, JSON.stringify(record)).toMatchObject({
+        added: { keys: [expect.objectContaining({ kid: keys.other.kid })] },
+        removed: { keys: [] },
+        failure: null,
+        rejected: null,
+        detectedBy: ORGANIZATION_ID,
+        canApprove: true,
+        canReject: true,
       });
-      await dashboard.confirmChange(
-        `Contest key ${keys.other.kid}`,
-        "Contest key",
-        "Hold cancelled",
+      expect(Date.parse(change.appliesAt) - Date.parse(change.detectedAt)).toBe(
+        DAY,
       );
-      await expect(changes).toHaveCount(0);
+      expect(record.keys.map((k: any) => [k.kid, k.state]).sort()).toEqual(
+        [
+          [keys.app.kid, "active"],
+          [keys.other.kid, "pending"],
+        ].sort(),
+      );
 
-      const record = await domainRecord(domain);
-      expect(record.keys.map((k: any) => k.kid)).toEqual([keys.app.kid]);
-      expect(record.status).toBe("verified");
+      // A Pending key's signature is dropped, and the request delivered unsigned.
+      expect(await connectFrom(context, domain, keys.other)).toEqual({
+        title: "Unverified app",
+        unsigned: true,
+      });
+
+      // Approving needs the change's current ID.
+      expect(
+        (await approveChange(domain, `${change.changeId}-stale`)).status,
+      ).toBe(409);
+      const approved = await approveChange(domain, change.changeId);
+      expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+      expect(approved.body.pendingChange).toBeNull();
+      expect(
+        approved.body.keys.find((k: any) => k.kid === keys.other.kid)?.state,
+      ).toBe("active");
+      // Nothing left to approve.
+      expect((await approveChange(domain, change.changeId)).status).toBe(404);
+
+      // The new key signs as the domain once the relay's cache catches up.
+      await expectConnection(context, domain, keys.other, {
+        title: domain,
+        unsigned: false,
+      });
     } finally {
-      await dashboard.removeDomain(domain).catch(() => undefined);
-      await dashboard.page.close();
       unpublishDocument(domain);
     }
   });
 
-  test("confirm a removal: the organization that left is no longer told about the domain", async ({
-    browser,
+  test("reject: the pending change waits 7 days instead, and can't be rejected again", async ({
+    context,
   }) => {
-    const domain = freshDomain("removal");
-    const agency = createOrganization("E2E agency");
-    const dashboard = await Dashboard.signIn(browser);
+    const domain = freshDomain("reject");
     try {
-      await setKeyHold(0);
-      // The agency verifies the domain, then the owner joins it.
-      publishDocument(domain, [keys.app.publicJwk], {
-        organizations: [agency.domainVerificationId, DOMAIN_VERIFICATION_ID],
-      });
-      const joined = await refreshDomainAs(agency.organizationId, domain);
-      expect(
-        joined.body.allowedOrganizationIds,
-        JSON.stringify(joined.body),
-      ).toEqual([agency.organizationId]);
-      await dashboard.addDomain(domain);
-      expect(
-        (await refreshDomain(domain)).body.allowedOrganizationIds,
-      ).toContain(agency.organizationId);
-      // The owner stops working with the agency: its own refresh with a document that names
-      // only the owner removes it (deliberately; a re-check finding that would block the domain).
-      publishDocument(domain, [keys.app.publicJwk], {
-        organizations: [DOMAIN_VERIFICATION_ID],
-      });
-      const refreshed = await refreshDomain(domain);
-      expect(
-        refreshed.body.formerOrganizations,
-        JSON.stringify(refreshed.body),
-      ).toEqual([
-        expect.objectContaining({ organizationId: agency.organizationId }),
-      ]);
-      expect(refreshed.body.blocked).toBeNull();
-
-      await dashboard.openVerification(domain);
-      await expect(dashboard.changes()).toContainText(
-        `Organisation ${agency.organizationId} left`,
+      const change = (await rotate(domain)).pendingChange;
+      const rejected = await rejectChange(domain, change.changeId);
+      expect(rejected.status, JSON.stringify(rejected.body)).toBe(200);
+      const after = rejected.body.pendingChange;
+      expect(after.rejected).toMatchObject({ by: ORGANIZATION_ID });
+      expect(Date.parse(after.appliesAt) - Date.parse(after.rejected.at)).toBe(
+        7 * DAY,
       );
-      await dashboard.confirmChange(
-        `Confirm removal ${agency.organizationId}`,
-        "Confirm removal",
-        "Removal confirmed",
-      );
-      await expect(dashboard.changes()).toHaveCount(0);
-      expect((await domainRecord(domain)).formerOrganizations).toEqual([]);
+      expect(after.canReject).toBe(false);
+      // Once only.
+      expect((await rejectChange(domain, after.changeId)).status).toBe(409);
+      // The key is still not on file: its signature is dropped.
+      expect(
+        rejected.body.keys.find((k: any) => k.kid === keys.other.kid)?.state,
+      ).toBe("pending");
+      expect(await connectFrom(context, domain, keys.other)).toEqual({
+        title: "Unverified app",
+        unsigned: true,
+      });
     } finally {
-      await dashboard.removeDomain(domain).catch(() => undefined);
-      await dashboard.page.close();
+      unpublishDocument(domain);
+    }
+  });
+
+  test("block: the domain's traffic is refused for 24 hours, until an organization on file lifts it", async ({
+    context,
+  }) => {
+    const domain = freshDomain("block");
+    const stranger = createOrganization("E2E stranger");
+    try {
+      await enrol(domain, [keys.app.publicJwk]);
+      // Only an organization on file (or on file in the past 7 days) can block.
+      // (A stranger may not even see the record: 403 or 404.)
+      expect([403, 404]).toContain(
+        (await blockDomain(domain, stranger.organizationId)).status,
+      );
+
+      const blocked = await blockDomain(domain);
+      expect(blocked.status, JSON.stringify(blocked.body)).toBe(200);
+      expect(blocked.body.blocked).toMatchObject({
+        by: ORGANIZATION_ID,
+        canLift: true,
+      });
+      expect(
+        Date.parse(blocked.body.blocked.until) -
+          Date.parse(blocked.body.blocked.at),
+      ).toBe(DAY);
+      expect(blocked.body.canBlock).toBe(false);
+      expect((await blockDomain(domain)).status).toBe(409);
+
+      // Signed or not, everything from the domain is refused (domain_blocked).
+      await expectConnection(context, domain, keys.app, { refused: /blocked/ });
+      expect(await connectFrom(context, domain, undefined)).toMatchObject({
+        refused: expect.stringMatching(/blocked/),
+      });
+
+      // An organization not on file can't lift it either.
+      expect([403, 404]).toContain(
+        (await liftBlock(domain, stranger.organizationId)).status,
+      );
+      const lifted = await liftBlock(domain);
+      expect(lifted.status, JSON.stringify(lifted.body)).toBe(200);
+      expect(lifted.body.blocked).toBeNull();
+      expect((await liftBlock(domain)).status).toBe(409);
+      await expectConnection(context, domain, keys.app, {
+        title: domain,
+        unsigned: false,
+      });
+      expect((await domainRecord(domain)).blocked).toBeNull();
+    } finally {
       unpublishDocument(domain);
     }
   });

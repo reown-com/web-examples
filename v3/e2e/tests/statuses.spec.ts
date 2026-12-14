@@ -1,6 +1,6 @@
 // Each status a wallet shows, from Nimbus on the stack's seeded domains to Ember:
 // Business verified, Domain verified, Default (unverified), Security risk, and the refusal of an
-// unsigned app on a domain that requires App Signatures.
+// unsigned app on a Domain Verified domain, which requires App Signatures.
 import { expect, test } from "@playwright/test";
 
 import {
@@ -98,10 +98,10 @@ test.describe("each status in the wallet", () => {
     await shot(ember, testInfo, "status-security-risk");
   });
 
-  test("Requires signatures with signed connections: unsigned Nimbus on strict.new.localhost is refused, and Ember gets nothing", async ({
+  test("Domain Verified: unsigned Nimbus on required.localhost is refused, connection request included, and Ember gets nothing", async ({
     context,
   }, testInfo) => {
-    const nimbus = await openNimbus(context, DOMAINS.strict, "off");
+    const nimbus = await openNimbus(context, DOMAINS.required, "off");
     const started = Date.now();
     const { uri, error } = await startConnect(nimbus);
     expect(uri).toBeUndefined();
@@ -111,30 +111,11 @@ test.describe("each status in the wallet", () => {
     await shot(nimbus, testInfo, "status-requires-signatures-refused");
 
     // Signed, the same domain connects.
-    const signed = await openNimbus(context, DOMAINS.strict, "on");
+    const signed = await openNimbus(context, DOMAINS.required, "on");
     const ember = await proposal(context, signed);
     expect(await identity(ember)).toMatchObject({
-      title: DOMAINS.strict,
+      title: DOMAINS.required,
       unsigned: false,
     });
-  });
-
-  test("Requires signatures on requests only: unsigned Nimbus on required.localhost connects with no app identity", async ({
-    context,
-  }, testInfo) => {
-    // requireSignedConnections is off there: the relay delivers the unsigned connection request
-    // without app identity (later requests must be signed: exploits-fail.spec.ts).
-    const nimbus = await openNimbus(context, DOMAINS.required, "off");
-    const ember = await proposal(context, nimbus);
-    expect(await identity(ember)).toMatchObject({
-      title: "Unverified app",
-      verified: false,
-      unsigned: true,
-    });
-    await shot(
-      ember,
-      testInfo,
-      "status-requires-signatures-unsigned-connection",
-    );
   });
 });

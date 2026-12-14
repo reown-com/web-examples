@@ -1,5 +1,7 @@
 import {
+  DOMAINS,
   EMBER_URL,
+  ensureVerified,
   nimbusUrl,
   ORGANIZATION_URL,
   RELAY_URL,
@@ -16,7 +18,7 @@ export default async function globalSetup() {
     ["the relay (up.sh)", `${RELAY_URL}/health`],
     ["the organization service (up.sh)", `${ORGANIZATION_URL}/health`],
     [
-      "its local development controls (pay-core#2288 with ORGANIZATION_LOCAL_DEV)",
+      "its local development controls (ORGANIZATION_LOCAL_DEV=true)",
       `${ORGANIZATION_URL}/local-dev/facts`,
     ],
     ["Nimbus (cd v3/dapp && pnpm dev)", `${nimbusUrl("localhost")}/`],
@@ -40,4 +42,6 @@ export default async function globalSetup() {
   // so it starts off: the tests that show Business verified turn it on.
   await setProjectReview(VERIFIED_NAME, VERIFIED_ICON);
   await setBusinessVerified(false, { force: true });
+  // required.localhost is Domain Verified: App Signatures required on everything from its Origin.
+  await ensureVerified(DOMAINS.required);
 }

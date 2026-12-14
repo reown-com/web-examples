@@ -87,6 +87,9 @@ export function explain(e: unknown): string {
   const err = e as { code?: unknown; message?: string }
   if (err?.code === 6) return 'No answer in time. The Relay may have withheld the request.'
   const m = err?.message ?? String(e)
+  // Verify v4: an organization that owns this domain blocked its traffic (for up to 24 hours).
+  if (/\bdomain_blocked\b/.test(m))
+    return "Refused by the Relay: this domain's owner has blocked its traffic for now."
   if (/\bblocked\b/.test(m)) return "Blocked by the Relay's policy for these two projects."
   // Verify v4: the SDK's AppSignatureRefusedError
   // Nimbus's own backend, before anything was sent (lib/client.ts).

@@ -1,4 +1,4 @@
-// Drives the WalletConnect Dashboard (wc-web-monorepo apps/dashboard, `pnpm dev`) against the local
+// Drives the WalletConnect Dashboard (run locally with `pnpm dev`) against the local
 // organization service: the project's Domains allowlist, and each domain's verification page,
 // opened from its row's menu.
 import { expect, type Browser, type Page } from "@playwright/test";
@@ -117,32 +117,10 @@ export class Dashboard {
     return status;
   }
 
-  /** The verification page's "Changes on this domain" section: held joins and keys, and organizations that left. */
-  changes() {
-    return this.page.getByRole("region", {
-      name: "Changes on this domain",
-      exact: true,
+  /** The verification page's "Require app signatures now" button (while Monitoring). */
+  requireSignaturesNow() {
+    return this.page.getByRole("button", {
+      name: /Require app signatures now/i,
     });
-  }
-
-  /**
-   * Presses an action in the Changes section (its accessible name, e.g. "Contest key k2" or
-   * "Confirm removal wc_org_…"), checks the confirmation says nothing comes back without a new
-   * 24-hour hold, confirms with `confirm`, and waits for the toast.
-   */
-  async confirmChange(action: string, confirm: string, toast: string) {
-    await this.changes()
-      .getByRole("button", { name: action, exact: true })
-      .click();
-    const dialog = this.page.getByRole("alertdialog");
-    await expect(dialog).toContainText("new 24-hour hold");
-    await dialog.getByRole("button", { name: confirm, exact: true }).click();
-    await expect(this.page.getByText(toast).first()).toBeVisible();
-    await expect(dialog).toHaveCount(0);
-  }
-
-  /** The domain's Require App Signatures switch, on its verification page. */
-  requireSignatures() {
-    return this.page.getByRole("switch", { name: /Require App Signatures/ });
   }
 }

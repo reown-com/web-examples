@@ -62,15 +62,18 @@ export const keys = JSON.parse(
   readFileSync(join(STATE, "keys.json"), "utf8"),
 ) as Record<"app" | "other" | "wrong", Key>;
 
-/** What the seeded domains are (up.sh). */
+/**
+ * What the seeded domains are (up.sh). Each is enrolled (Monitoring) once its first refresh
+ * passes; `required` is Domain Verified (global setup presses "Require app signatures now" if
+ * up.sh didn't), so it requires App Signatures on everything from its Origin, connection requests
+ * included.
+ */
 export const DOMAINS = {
   businessVerified: "app.localhost",
   domainVerified: "other.localhost",
   unknown: "unknown.localhost",
   scam: "scam.localhost",
   required: "required.localhost",
-  /** Requires signed connection requests too (requireSignedConnections). */
-  strict: "strict.new.localhost",
 } as const;
 export const VERIFIED_NAME = "Verify v4 E2E";
 
@@ -260,11 +263,85 @@ export async function domainRecord(domain: string): Promise<any> {
   return (body?.domains ?? []).find((d: any) => d.domain === domain);
 }
 
-export const setRequireSignatures = (domain: string, enabled: boolean) =>
-  call(`${domainsApi}/${domain}/require-signatures`, {
-    method: "PUT",
-    body: JSON.stringify({ enabled }),
-  });
+/** The organization API's answer: the HTTP status and the body (a DomainRecordResponse on 200). */
+export type Answer = { status: number; body: any };
+
+/** `POST …/domains/{domain}/<action>` as `organizationId` (the stack's organization by default). */
+export function domainAction(
+  domain: string,
+  action: string,
+  body?: unknown,
+  organizationId: string = ORGANIZATION_ID,
+): Promise<Answer> {
+  return call(
+    `${ORGANIZATION_API}/v1/organizations/${organizationId}/domains/${domain}/${action}`,
+    {
+      method: "POST",
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    },
+  );
+}
+
+/** "Require app signatures now": Monitoring → Domain Verified at once (409 when not monitoring). */
+export const requireSignaturesNow = (domain: string, organizationId?: string) =>
+  domainAction(domain, "require-signatures-now", undefined, organizationId);
+
+/** Applies the domain's pending change at once (organizations on file before the change). */
+export const approveChange = (
+  domain: string,
+  changeId: string,
+  organizationId?: string,
+) => domainAction(domain, "changes/approve", { changeId }, organizationId);
+
+/** Rejects the pending change, once: the last approved file stays in force for 7 days. */
+export const rejectChange = (
+  domain: string,
+  changeId: string,
+  organizationId?: string,
+) => domainAction(domain, "changes/reject", { changeId }, organizationId);
+
+/** Turns verification off, always at once: App Signatures are no longer required. */
+export const verificationOff = (domain: string, organizationId?: string) =>
+  domainAction(domain, "verification/off", undefined, organizationId);
+
+/** The last resort: blocks the domain's traffic for 24 hours. */
+export const blockDomain = (domain: string, organizationId?: string) =>
+  domainAction(domain, "block", undefined, organizationId);
+
+/** Lifts a block at once. */
+export const liftBlock = (domain: string, organizationId?: string) =>
+  domainAction(domain, "block/lift", undefined, organizationId);
+
+/**
+ * Makes sure `domain` is Domain Verified: presses "Require app signatures now" if it's still
+ * Monitoring. Throws if it isn't enrolled at all.
+ */
+export async function ensureVerified(domain: string) {
+  const record = await domainRecord(domain);
+  if (record?.status === "verified") return record;
+  if (record?.status !== "monitoring")
+    throw new Error(
+      `${domain} isn't enrolled (${record?.status ?? "no record"}): run up.sh`,
+    );
+  const r = await requireSignaturesNow(domain);
+  if (r.status !== 200)
+    throw new Error(
+      `require signatures now on ${domain}: ${r.status} ${JSON.stringify(r.body)}`,
+    );
+  return r.body;
+}
+
+/** Enrols a fresh domain: publishes its document with `publicJwks` and refreshes it (Monitoring). */
+export async function enrol(
+  domain: string,
+  publicJwks: (JsonWebKey & { kid?: string })[],
+) {
+  publishDocument(domain, publicJwks);
+  const r = await refreshDomain(domain);
+  if (r.status !== 200 || r.body?.status !== "monitoring")
+    throw new Error(`enrol ${domain}: ${r.status} ${JSON.stringify(r.body)}`);
+  return r.body;
+}
 
 // The organization service's local development controls (pay-core services/organization
 // src/local_dev.rs). They exist only with ORGANIZATION_LOCAL_DEV=true.
@@ -335,17 +412,24 @@ export async function setProjectReview(name: string, icon?: string) {
     );
 }
 
-/** Holds new keys `seconds` before they're valid, with the hold's checks spread over it (0: none). */
-export async function setKeyHold(seconds: number) {
-  const r = await call(`${ORGANIZATION_URL}/local-dev/key-hold`, {
+/**
+ * Shortens the 24 hours a detected change waits before it applies to `seconds` (0: back to the
+ * default), through the organization service's local development control `PUT
+ * /local-dev/change-delay`. Resolves false when the service doesn't serve that control, so a test
+ * that needs a change to apply on its own can skip.
+ */
+export async function setChangeDelay(seconds: number): Promise<boolean> {
+  const r = await call(`${ORGANIZATION_URL}/local-dev/change-delay`, {
     method: "PUT",
     body: JSON.stringify({ seconds }),
   });
+  if (r.status === 404 || r.status === 405) return false;
   if (r.status !== 200)
-    throw new Error(`set key hold: ${r.status} ${JSON.stringify(r.body)}`);
+    throw new Error(`set change delay: ${r.status} ${JSON.stringify(r.body)}`);
+  return true;
 }
 
-/** Runs the organization service's re-check of due domains now. */
+/** Runs the organization service's periodic re-check of due domains now. */
 export async function recheck(): Promise<number> {
   const r = await call(`${ORGANIZATION_URL}/local-dev/recheck`, {
     method: "POST",

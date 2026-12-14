@@ -52,7 +52,13 @@ Nimbus can sign every request it sends, and Ember shows who sent it as the Relay
 
 An unsigned request, or one over Sign v2, shows as "Unverified app". A request whose signature is for another request never reaches Ember: the SDK drops it and answers Nimbus with an error.
 
-**Signing on or off.** Nimbus's top bar has an **App Signatures: on/off** switch, remembered per host; `?appSignature=on` or `off` in the URL sets it too. It starts on for the hosts in `NEXT_PUBLIC_APP_SIGNATURE_DOMAINS`. It stands in for deploying the signing backend, or not: a new domain sends unsigned until it is verified, and a domain that requires signatures can be tried unsigned.
+**Signing on or off.** Nimbus's top bar has an **App Signatures: on/off** switch, remembered per host; `?appSignature=on` or `off` in the URL sets it too. It starts on for the hosts in `NEXT_PUBLIC_APP_SIGNATURE_DOMAINS`. It stands in for deploying the signing backend, or not: a domain sends unsigned until its backend is deployed, and a Domain Verified domain, which requires signatures, can be tried unsigned.
+
+**Domain verification.** An organization enrols a domain in the WalletConnect Dashboard: the domain publishes its did.json and `_did` TXT record, and a **Refresh** checks them.
+- **Monitoring.** Once the checks pass, the domain is Monitoring. A request with a valid App Signature shows the domain; an unsigned one is still delivered, as an unverified app.
+- **Domain Verified.** Once at least 90% of the domain's requests over the past 24 hours are signed (checked every 6 hours), or as soon as someone presses **Require app signatures now**, the domain is Domain Verified, and App Signatures are required: the Relay refuses an unsigned request from its Origin, connection requests included, with `app_signature_required`. Turning verification off stops requiring them at once. A domain that doesn't get there within 14 days of Monitoring starting goes back to not verified.
+- **Changes.** A change to the domain's keys, projects or organizations that a Refresh or the periodic re-check finds applies 24 hours after it was found. Until then a new key is Pending: its signatures are dropped, not refused, and the request is handled as unsigned (delivered as an unverified app while Monitoring). An organization already on file can approve the change at once, or reject it once (the last approved file then stays for 7 days).
+- **Block.** As a last resort, an organization on file can block the domain's traffic for 24 hours (`domain_blocked`), and lift the block at once.
 
 **A backend not to copy.** `src/pages/api/wc-attestation-insecure.ts` signs whatever any caller sends, with no policy. It answers only with `APP_SIGNATURE_INSECURE_DEMO=on`, for the exploit demo in `v3/e2e`: with it, an attacker's script gets the app's Business verified badge on its own transaction.
 
@@ -127,15 +133,15 @@ NEXT_PUBLIC_PROJECT_ID=c0ffee254729296a45a3885639ac7e10
 Open Ember at `http://localhost:3001` and Nimbus at any of these, with no restart in between:
 
 - `http://app.localhost:3000`: signed, Ember shows "Business verified";
-- `http://other.localhost:3000`: signed, Ember shows the domain only (Domain verified);
+- `http://other.localhost:3000`: signed, Ember shows the domain only;
 - `http://scam.localhost:3000`: signed, Ember shows the "Known scam" warning;
 - `http://unknown.localhost:3000`: not in the list, so unsigned, and Ember shows "Unverified app";
-- `http://required.localhost:3000`: signed; switch App Signatures off and Nimbus's connection is refused, since the domain requires signatures;
-- `http://<anything>.new.localhost:3000`: a new domain, for walking it up from unverified to Business verified.
+- `http://required.localhost:3000`: signed; switch App Signatures off and Nimbus's connection is refused, since the domain is Domain Verified and requires signatures;
+- `http://<anything>.new.localhost:3000`: a new domain, for walking it up from unverified to Monitoring, Domain Verified and Business verified.
 
 ### End-to-end tests
 
-`v3/e2e` is a Playwright suite that drives Nimbus and Ember in a headless browser against the local stack: each status Ember shows, the upgrade from an unknown domain to Business verified (through the WalletConnect Dashboard), attacks that fail and attacks that succeed. Start the stack and both apps first, with the `.env.local` above.
+`v3/e2e` is a Playwright suite that drives Nimbus and Ember in a headless browser against the local stack: each status Ember shows, the upgrade from an unknown domain to Business verified (through the WalletConnect Dashboard), a domain's verification and changes, attacks that fail and attacks that succeed. Start the stack and both apps first, with the `.env.local` above.
 
 ```bash
 cd v3/e2e && pnpm install && pnpm exec playwright install chromium
@@ -148,11 +154,13 @@ VERIFY_V4_LOCAL=<rs-relay>/scripts/verify-v4-local pnpm test
 
 | File | Covers |
 |---|---|
-| `tests/statuses.spec.ts` | Business verified, Domain verified, Default (unverified), Security risk, and the refusal on a domain requiring signatures |
-| `tests/upgrade.spec.ts` | A new domain: unverified, then its domain file and a Dashboard refresh (Domain verified), then WalletConnect's review (Business verified), then a scam flag |
-| `tests/exploits-fail.spec.ts` | An unpublished key, a `sub` over another request (refused by the Relay on Sign v3, dropped by the wallet on Sign v2), another domain's token from another Origin, an expired token, unsigned or garbage-signed Sign v2 from a domain requiring signatures, a short domain hijack, old wallets, and the real backend's policy |
+| `tests/statuses.spec.ts` | Business verified, the domain only, Default (unverified), Security risk, and the refusal of an unsigned connection on a Domain Verified domain |
+| `tests/upgrade.spec.ts` | A new domain: unverified, then its domain file and a Dashboard refresh (Monitoring: Ember shows the domain), then WalletConnect's review (Business verified), then a scam flag |
+| `tests/verification.spec.ts` | Monitoring (signed shows the domain, unsigned is delivered unverified), **Require app signatures now** (Domain Verified: unsigned refused, connection requests included), and turning verification off |
+| `tests/domain-changes.spec.ts` | A key rotation as a pending change (the new key's signatures dropped until it's approved), rejecting a change, and a 24-hour block and its lift |
+| `tests/exploits-fail.spec.ts` | An unpublished key, a `sub` over another request (refused by the Relay on Sign v3, dropped by the wallet on Sign v2), another domain's token from another Origin, an expired token, unsigned or garbage-signed Sign v2 from a Domain Verified domain, a short domain hijack (its key only ever pending), old wallets, and the real backend's policy |
 | `tests/statement.spec.ts` | Identity fields the Relay altered in `appMetadata` (the name, inside WalletConnect's signed identity statement too): Ember shows Default, not the altered name |
-| `tests/exploits-succeed.spec.ts` | Where the protection ends: a backend that signs anything, a compromised frontend, unsigned Sign v2 with no Origin from a script, and a hijack that lasts the whole hold |
+| `tests/exploits-succeed.spec.ts` | Where the protection ends: a backend that signs anything, a compromised frontend, unsigned Sign v2 with no Origin from a script, and a hijack nobody acts on for the whole 24-hour wait (with the organization service's local `change-delay` control; skipped without it) |
 
 ## License
 

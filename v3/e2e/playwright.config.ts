@@ -5,7 +5,7 @@ import { defineConfig } from "@playwright/test";
 // for the Dashboard steps, the WalletConnect Dashboard first. See README.md in v3/.
 export default defineConfig({
   testDir: "tests",
-  // One at a time: the tests share the stack, and some change its key hold.
+  // One at a time: the tests share the stack, and some change its domains and local controls.
   workers: 1,
   fullyParallel: false,
   timeout: 180_000,

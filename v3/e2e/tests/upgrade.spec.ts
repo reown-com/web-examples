@@ -1,6 +1,8 @@
 // The upgrade flow: a new app starts unknown (Default), publishes its domain file, its organization
-// adds and refreshes the domain in the WalletConnect Dashboard (Domain verified), and WalletConnect's
-// review raises the tier (Business verified). Ember is checked at each step.
+// adds and refreshes the domain in the WalletConnect Dashboard (enrolled: Monitoring, and Ember
+// shows the domain on signed requests), and WalletConnect's review raises the tier (Business
+// verified). Ember is checked at each step. Requiring signatures (Domain Verified) is
+// verification.spec.ts.
 //
 // The Dashboard steps need DASHBOARD_PASSWORD (and DASHBOARD_EMAIL, default
 // agent@walletconnect.invalid) for the local Dashboard; without them the test refreshes through
@@ -133,12 +135,13 @@ test("walk an app up: Default → Domain verified → Business verified (→ Sec
       await expect(status).toContainText("Not verified");
       await shot(dashboard.page, testInfo, "upgrade-4-dashboard-not-verified");
       await dashboard.refresh(domain);
-      await expect(status).toContainText("Verified");
+      // Enrolled: Monitoring, with "Require app signatures now" to skip the wait.
+      await expect(status).toContainText("Monitoring");
       await expect(status).toContainText(keys.app.kid);
-      await expect(dashboard.requireSignatures()).toBeEnabled();
-      await shot(dashboard.page, testInfo, "upgrade-5-dashboard-verified");
+      await expect(dashboard.requireSignaturesNow()).toBeEnabled();
+      await shot(dashboard.page, testInfo, "upgrade-5-dashboard-monitoring");
     } else {
-      expect((await refreshDomain(domain)).body.status).toBe("verified");
+      expect((await refreshDomain(domain)).body.status).toBe("monitoring");
     }
 
     // 4. Nimbus signs (it deploys its signing backend): Domain verified, the domain only.
