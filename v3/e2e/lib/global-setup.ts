@@ -2,10 +2,12 @@ import {
   DOMAINS,
   EMBER_URL,
   ensureVerified,
+  LOCAL_CHANGE_DELAY,
   nimbusUrl,
   ORGANIZATION_URL,
   RELAY_URL,
   setBusinessVerified,
+  setChangeDelay,
   setProjectReview,
   STACK_DIR,
   VERIFIED_ICON,
@@ -44,4 +46,6 @@ export default async function globalSetup() {
   await setBusinessVerified(false, { force: true });
   // required.localhost is Domain Verified: App Signatures required on everything from its Origin.
   await ensureVerified(DOMAINS.required);
+  // Detected changes apply at once, even if an interrupted run left a delay set.
+  await setChangeDelay(LOCAL_CHANGE_DELAY);
 }

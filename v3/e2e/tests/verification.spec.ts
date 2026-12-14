@@ -4,9 +4,11 @@
 // request from its Origin is refused, connection requests included; turning verification off
 // stops requiring them at once.
 //
-// The automatic path (Domain Verified once 90% of the past 24 hours' requests were signed, checked
-// every 6 hours) needs time the local stack can't skip: the organization service's own tests cover
-// it.
+// The automatic path: Domain Verified once at least 90% of the past 24 hours' requests were signed.
+// Production checks every 6 hours; local development checks at every re-check of the domain, which
+// the tests trigger. The relay sends its counts every 60 s, so that test waits up to ~2 minutes.
+// The 14-day reset needs time the local stack can't skip: the organization service's own tests
+// cover it.
 import { expect, test } from "@playwright/test";
 
 import { connectFrom, expectConnection } from "../lib/domains";
@@ -16,6 +18,7 @@ import {
   freshDomain,
   keys,
   ORGANIZATION_ID,
+  recheckDomain,
   requireSignaturesNow,
   unpublishDocument,
   verificationOff,
@@ -98,6 +101,64 @@ test.describe("verification", () => {
         unsigned: true,
       });
       expect((await domainRecord(domain)).requireSignatures).toBe(false);
+    } finally {
+      unpublishDocument(domain);
+    }
+  });
+
+  test("automatically Domain Verified once at least 90% of the domain's requests are signed", async ({
+    context,
+  }, testInfo) => {
+    const domain = freshDomain("auto");
+    try {
+      await enrol(domain, [keys.app.publicJwk]);
+      // No requests yet: no share, so it stays Monitoring.
+      await recheckDomain(domain);
+      expect((await domainRecord(domain)).status).toBe("monitoring");
+
+      // Only signed requests from the domain (each connection request counts).
+      await expectConnection(context, domain, keys.app, {
+        title: domain,
+        unsigned: false,
+      });
+      for (let i = 0; i < 2; i++)
+        expect(await connectFrom(context, domain, keys.app)).toEqual({
+          title: domain,
+          unsigned: false,
+        });
+
+      // Once the relay has sent its counts (every 60 s), the next re-check finds 100% signed.
+      let record: any;
+      await expect
+        .poll(
+          async () => {
+            await recheckDomain(domain);
+            record = await domainRecord(domain);
+            return record.status;
+          },
+          {
+            message: "the domain never became Domain Verified on its own",
+            timeout: 150_000,
+            intervals: [5_000],
+          },
+        )
+        .toBe("verified");
+      expect(record).toMatchObject({
+        requireSignatures: true,
+        // Nobody pressed the button.
+        verifiedBy: null,
+      });
+      expect(record.signedShare.last24h.signed).toBeGreaterThanOrEqual(3);
+      expect(record.signedShare.last24h.unsigned).toBe(0);
+      testInfo.annotations.push({
+        type: "signed share",
+        description: JSON.stringify(record.signedShare),
+      });
+
+      // Now unsigned requests from the domain are refused.
+      await expectConnection(context, domain, undefined, {
+        refused: new RegExp(REFUSED_UNSIGNED),
+      });
     } finally {
       unpublishDocument(domain);
     }

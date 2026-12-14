@@ -413,28 +413,35 @@ export async function setProjectReview(name: string, icon?: string) {
 }
 
 /**
- * Shortens the 24 hours a detected change waits before it applies to `seconds` (0: back to the
- * default), through the organization service's local development control `PUT
- * /local-dev/change-delay`. Resolves false when the service doesn't serve that control, so a test
- * that needs a change to apply on its own can skip.
+ * How long a detected change waits before it applies on its own (24 hours in production), through
+ * the organization service's local development control `PUT /local-dev/change-delay`. Local
+ * development defaults to 0: a detected change applies at once. Tests that look at a pending change
+ * set one, and put it back to 0 (`LOCAL_CHANGE_DELAY`) when done.
  */
-export async function setChangeDelay(seconds: number): Promise<boolean> {
+export async function setChangeDelay(seconds: number) {
   const r = await call(`${ORGANIZATION_URL}/local-dev/change-delay`, {
     method: "PUT",
     body: JSON.stringify({ seconds }),
   });
-  if (r.status === 404 || r.status === 405) return false;
   if (r.status !== 200)
     throw new Error(`set change delay: ${r.status} ${JSON.stringify(r.body)}`);
-  return true;
 }
+/** Local development's default change delay: none. */
+export const LOCAL_CHANGE_DELAY = 0;
+/** A change delay long enough that a pending change stays pending for a whole test. */
+export const PENDING_CHANGE_DELAY = 3_600;
 
-/** Runs the organization service's periodic re-check of due domains now. */
-export async function recheck(): Promise<number> {
-  const r = await call(`${ORGANIZATION_URL}/local-dev/recheck`, {
-    method: "POST",
-  });
-  if (r.status !== 200)
-    throw new Error(`recheck: ${r.status} ${JSON.stringify(r.body)}`);
-  return r.body.checked;
+/**
+ * Re-checks one domain now (`POST /local-dev/domains/{domain}/recheck`): reads its document again
+ * and, in local development, checks a Monitoring domain's signed share at once (every 6 hours in
+ * production), so one with at least 90% of the past 24 hours' requests signed becomes Domain
+ * Verified.
+ */
+export async function recheckDomain(domain: string) {
+  const r = await call(
+    `${ORGANIZATION_URL}/local-dev/domains/${domain}/recheck`,
+    { method: "POST" },
+  );
+  if (r.status !== 204 && r.status !== 200)
+    throw new Error(`recheck ${domain}: ${r.status} ${JSON.stringify(r.body)}`);
 }

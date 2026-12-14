@@ -7,7 +7,9 @@
 // approved file then stays for 7 days). As a last resort, an organization on file can block the
 // domain's traffic for 24 hours, and lift the block at once.
 //
-// Each test refreshes its domain more than once, so it waits out the one-refresh-a-minute limit.
+// Local development applies a detected change at once unless the change-delay control sets a wait,
+// which these tests do. Each test refreshes its domain more than once, so it waits out the
+// one-refresh-a-minute limit.
 import { expect, test } from "@playwright/test";
 
 import { connectFrom, expectConnection } from "../lib/domains";
@@ -24,6 +26,9 @@ import {
   publishDocument,
   refreshDomain,
   rejectChange,
+  LOCAL_CHANGE_DELAY,
+  PENDING_CHANGE_DELAY,
+  setChangeDelay,
   unpublishDocument,
 } from "../lib/stack";
 
@@ -43,6 +48,10 @@ async function rotate(domain: string) {
 
 test.describe("changes on a domain", () => {
   test.setTimeout(300_000);
+  // Local development applies a detected change at once; these tests need it to wait, as the
+  // 24 hours do in production.
+  test.beforeEach(() => setChangeDelay(PENDING_CHANGE_DELAY));
+  test.afterEach(() => setChangeDelay(LOCAL_CHANGE_DELAY));
 
   test("key rotation: the new key is a pending change, dropped until approved, then signs", async ({
     context,
@@ -60,8 +69,9 @@ test.describe("changes on a domain", () => {
         canApprove: true,
         canReject: true,
       });
+      // 24 hours in production; here the delay set for the test.
       expect(Date.parse(change.appliesAt) - Date.parse(change.detectedAt)).toBe(
-        DAY,
+        PENDING_CHANGE_DELAY * 1000,
       );
       expect(record.keys.map((k: any) => [k.kid, k.state]).sort()).toEqual(
         [

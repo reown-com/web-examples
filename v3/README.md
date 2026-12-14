@@ -77,7 +77,7 @@ Nimbus signs its Sign v2 traffic too (the fallback offer and requests on a v2 se
    It prints three things:
    - the app's env, for `v3/dapp/.env.local`;
    - `did.json`, the host's did:web DID document (the key as a `JsonWebKey` verification method in `assertionMethod`, the organisations and projects in a `WalletConnectVerify` service), for `https://<host>/.well-known/did.json`, and its TXT record at `_did.<host>`: `v=did1; did=did:web:<host>; h=<hash of the document's JCS form>`;
-   - `RELAY_VERIFY_V4_DOMAINS`, the Relay's static registry entry.
+   - `RELAY_VERIFY_V4_DOMAINS`, the Relay's static registry entry, with the domain Monitoring (`requireSignatures` and `requireSignedConnections` both `true` make it Domain Verified).
 2. Deploy the Relay's Verify v4 branch to a dev slot with that `RELAY_VERIFY_V4_DOMAINS`.
 3. Point both apps at the slot: `NEXT_PUBLIC_RELAY_URL=https://pool-N.dev-relay.walletconnect.com` in each `.env.local`.
 4. Install an `@walletconnect/sign-client` build with Verify v4 in both apps, then `pnpm dev`. The published `2.26.1-canary-2` predates it: Nimbus would send nothing signed, and Ember would show every app as "Unverified app".
@@ -156,11 +156,11 @@ VERIFY_V4_LOCAL=<rs-relay>/scripts/verify-v4-local pnpm test
 |---|---|
 | `tests/statuses.spec.ts` | Business verified, the domain only, Default (unverified), Security risk, and the refusal of an unsigned connection on a Domain Verified domain |
 | `tests/upgrade.spec.ts` | A new domain: unverified, then its domain file and a Dashboard refresh (Monitoring: Ember shows the domain), then WalletConnect's review (Business verified), then a scam flag |
-| `tests/verification.spec.ts` | Monitoring (signed shows the domain, unsigned is delivered unverified), **Require app signatures now** (Domain Verified: unsigned refused, connection requests included), and turning verification off |
+| `tests/verification.spec.ts` | Monitoring (signed shows the domain, unsigned is delivered unverified), **Require app signatures now** (Domain Verified: unsigned refused, connection requests included), turning verification off, and becoming Domain Verified on its own once the domain's requests are at least 90% signed (it waits for the Relay's 60 s count flush) |
 | `tests/domain-changes.spec.ts` | A key rotation as a pending change (the new key's signatures dropped until it's approved), rejecting a change, and a 24-hour block and its lift |
 | `tests/exploits-fail.spec.ts` | An unpublished key, a `sub` over another request (refused by the Relay on Sign v3, dropped by the wallet on Sign v2), another domain's token from another Origin, an expired token, unsigned or garbage-signed Sign v2 from a Domain Verified domain, a short domain hijack (its key only ever pending), old wallets, and the real backend's policy |
 | `tests/statement.spec.ts` | Identity fields the Relay altered in `appMetadata` (the name, inside WalletConnect's signed identity statement too): Ember shows Default, not the altered name |
-| `tests/exploits-succeed.spec.ts` | Where the protection ends: a backend that signs anything, a compromised frontend, unsigned Sign v2 with no Origin from a script, and a hijack nobody acts on for the whole 24-hour wait (with the organization service's local `change-delay` control; skipped without it) |
+| `tests/exploits-succeed.spec.ts` | Where the protection ends: a backend that signs anything, a compromised frontend, unsigned Sign v2 with no Origin from a script, and a hijack nobody acts on for the whole 24-hour wait (shortened with the organization service's local `change-delay` control) |
 
 ## License
 

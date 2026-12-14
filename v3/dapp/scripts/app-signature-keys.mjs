@@ -121,12 +121,20 @@ const h = base58btc(
 const txt = `v=did1; did=${did}; h=${h}`
 if (out) writeFileSync(out, document)
 
+// The Relay's static registry entry. `status: 'verified'` makes it an entry the Relay serves (its
+// document checks out). Its verification status, as the Relay reports it to the organization
+// service's validate format (`verify.domains[].status`, `verify.origin.status`), follows
+// `requireSignatures`: false, Monitoring (signed requests show the domain, unsigned ones are
+// delivered unverified); true, Domain Verified (App Signatures required, connection requests
+// included, so `requireSignedConnections` is set with it).
 const registry = [
   {
     domain: host,
     status: 'verified',
     keys: [{ kid, jwk: pub, validFrom: 0 }],
     requireSignatures: false,
+    requireSignedConnections: false,
+    blocked: false,
     tier: 'domain_verified',
     name: null,
     icon: null
@@ -145,5 +153,6 @@ ${document}
 # your keys are stable; lower it a day before a planned rotation.
 _did.${host}. 3600 IN TXT "${txt}"
 
-# 3. Relay, its static Verify v4 registry
+# 3. Relay, its static Verify v4 registry: the domain Monitoring. For Domain Verified (App Signatures
+# required, connection requests included), set requireSignatures and requireSignedConnections to true.
 RELAY_VERIFY_V4_DOMAINS='${JSON.stringify(registry)}'`)
