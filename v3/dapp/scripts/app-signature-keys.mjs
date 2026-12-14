@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 // Makes an ES384 (P-384) key pair for Verify v4 App Signatures and prints what goes where:
 //   node scripts/app-signature-keys.mjs [host] --org <verification id> [--org …]
-//                                       [--project <project id> …] [--out <file>]
+//                                       [--project <verification id> …] [--out <file>]
 // host defaults to localhost. The verification ID is your organisation's
 // `wc_domain_verification_organization_…`, from the Dashboard's Domain verification page (the local
 // stack's is its seed's domainVerificationId: rs-relay scripts/verify-v4-local/up.sh).
 // 1. APP_SIGNATURE_PRIVATE_JWK, for the app's server (.env.local);
-// 2. wc-domain-verify.json, which the domain publishes at /.well-known/wc-domain-verify.json, and
-//    its TXT record at _wc_domain_verify.<host>: sha256= and the hash of the document's exact
-//    bytes. --out writes the document to a file, so it's served byte for byte;
+// 2. did.json, the host's did:web DID document, which it publishes at /.well-known/did.json, and
+//    its TXT record at _did.<host>: `v=did1; did=did:web:<host>; h=<hash>`, h being the base58btc
+//    sha2-256 multihash of the document's JCS form (RFC 8785). --out writes the document to a file;
 // 3. RELAY_VERIFY_V4_DOMAINS, the Relay's static registry entry for the domain.
 // The document follows the organization service's rules, as @walletconnect/app-signature's
-// wellKnownDocument writes it: 1-32 organisation IDs, optional project IDs, public keys only.
+// didDocument writes it: the key a JsonWebKey verification method named by its RFC 7638 thumbprint
+// and listed in assertionMethod; 1-32 organisation IDs and optional project IDs in the
+// WalletConnectVerify service.
 import { createHash, webcrypto } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 
@@ -22,7 +24,7 @@ function usage(message) {
   console.error(`${message}
 
 usage: node scripts/app-signature-keys.mjs [host] --org <verification id> [--org …]
-                                          [--project <project id> …] [--out <file>]`)
+                                          [--project <verification id> …] [--out <file>]`)
   process.exit(1)
 }
 
@@ -50,7 +52,7 @@ if (orgs.length > 32) usage('at most 32 organisations')
 for (const o of orgs)
   if (!ORG_ID.test(o)) usage(`"${o}" isn't wc_domain_verification_organization_<id>`)
 if (projects.length > 256) usage('at most 256 projects')
-for (const p of projects) if (!ID.test(p)) usage(`"${p}" isn't a project ID`)
+for (const p of projects) if (!ID.test(p)) usage(`"${p}" isn't a project's verification ID`)
 
 const { privateKey, publicKey } = await webcrypto.subtle.generateKey(
   { name: 'ECDSA', namedCurve: 'P-384' },
@@ -64,17 +66,59 @@ const kid = createHash('sha256').update(JSON.stringify({ crv, kty, x, y })).dige
 const pub = { kty, crv, x, y, kid, alg: 'ES384', use: 'sig' }
 const privJwk = { kty, crv, x, y, kid, alg: 'ES384', use: 'sig', d: priv.d }
 
-// Exactly what's served: the TXT record is the hash of these bytes.
-const document = `${JSON.stringify(
-  {
-    allowed_organizations: [...new Set(orgs)],
-    ...(projects.length ? { allowed_projects: [...new Set(projects)] } : {}),
-    keys: [pub]
-  },
-  null,
-  2
-)}\n`
-const txt = `sha256=${createHash('sha256').update(document).digest('base64url')}`
+const did = `did:web:${host}`
+const method = `${did}#${kid}`
+const doc = {
+  '@context': ['https://www.w3.org/ns/did/v1'],
+  id: did,
+  verificationMethod: [
+    {
+      id: method,
+      type: 'JsonWebKey',
+      controller: did,
+      publicKeyJwk: { kty, crv, x, y, alg: 'ES384', use: 'sig' }
+    }
+  ],
+  assertionMethod: [method],
+  service: [
+    {
+      id: `${did}#walletconnect`,
+      type: 'WalletConnectVerify',
+      serviceEndpoint: {
+        allowed_organizations: [...new Set(orgs)],
+        ...(projects.length ? { allowed_projects: [...new Set(projects)] } : {})
+      }
+    }
+  ]
+}
+const document = `${JSON.stringify(doc, null, 2)}\n`
+
+// RFC 8785 for what a did.json holds (strings, arrays, objects).
+const jcs = v =>
+  v === null || typeof v !== 'object'
+    ? JSON.stringify(v)
+    : Array.isArray(v)
+      ? `[${v.map(jcs).join(',')}]`
+      : `{${Object.keys(v)
+          .sort()
+          .map(k => `${JSON.stringify(k)}:${jcs(v[k])}`)
+          .join(',')}}`
+function base58btc(bytes) {
+  const A = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+  let n = BigInt(`0x${bytes.toString('hex')}`)
+  let s = ''
+  while (n > 0n) {
+    s = A[Number(n % 58n)] + s
+    n /= 58n
+  }
+  let zeros = 0
+  while (zeros < bytes.length && bytes[zeros] === 0) zeros++
+  return `z${'1'.repeat(zeros)}${s}`
+}
+const h = base58btc(
+  Buffer.concat([Buffer.from([0x12, 0x20]), createHash('sha256').update(jcs(doc)).digest()])
+)
+const txt = `v=did1; did=${did}; h=${h}`
 if (out) writeFileSync(out, document)
 
 const registry = [
@@ -94,10 +138,10 @@ NEXT_PUBLIC_APP_SIGNATURE=on
 NEXT_PUBLIC_APP_SIGNATURE_DOMAINS=${host}
 APP_SIGNATURE_PRIVATE_JWK='${JSON.stringify(privJwk)}'
 
-# 2. Public: https://${host}/.well-known/wc-domain-verify.json${out ? ` (written to ${out}; serve it byte for byte)` : ', byte for byte, with its final newline'}
+# 2. Public: https://${host}/.well-known/did.json${out ? ` (written to ${out})` : ''}
 ${document}
-# and the TXT record
-_wc_domain_verify.${host}. TXT "${txt}"
+# and its TXT record
+_did.${host}. TXT "${txt}"
 
 # 3. Relay, its static Verify v4 registry
 RELAY_VERIFY_V4_DOMAINS='${JSON.stringify(registry)}'`)
