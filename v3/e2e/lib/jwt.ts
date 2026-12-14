@@ -77,17 +77,23 @@ export function relayAuth(aud: string) {
   };
 }
 
-/** A fresh P-384 key pair as JWKs, e.g. an attacker's. */
-export async function newKey(kid: string) {
+/** A key's RFC 7638 thumbprint: the only `kid` the Relay and wallets accept. */
+export const thumbprint = ({ crv, kty, x, y }: JsonWebKey) =>
+  createHash("sha256")
+    .update(JSON.stringify({ crv, kty, x, y }))
+    .digest("base64url");
+
+/** A fresh P-384 key pair as JWKs, e.g. an attacker's; `kid` is its thumbprint. `_label` only
+ * names it in the test. */
+export async function newKey(_label: string) {
   const pair = await webcrypto.subtle.generateKey(
     { name: "ECDSA", namedCurve: "P-384" },
     true,
     ["sign", "verify"],
   );
-  const privateJwk = {
-    ...(await webcrypto.subtle.exportKey("jwk", pair.privateKey)),
-    kid,
-  };
+  const exported = await webcrypto.subtle.exportKey("jwk", pair.privateKey);
+  const kid = thumbprint(exported);
+  const privateJwk = { ...exported, kid };
   const { kty, crv, x, y } = privateJwk;
   return { kid, privateJwk, publicJwk: { kty, crv, x, y, kid } };
 }

@@ -34,8 +34,11 @@ import { crossOrigin, sessionOf } from '@/lib/session'
  */
 
 const b64u = (b: Uint8Array | Buffer) => Buffer.from(b).toString('base64url')
+/** The key's RFC 7638 thumbprint: the only `kid` the Relay and wallets accept. */
+const thumbprint = ({ crv, kty, x, y }: webcrypto.JsonWebKey) =>
+  createHash('sha256').update(JSON.stringify({ crv, kty, x, y })).digest('base64url')
 
-let key: Promise<{ kid?: string; key: webcrypto.CryptoKey }> | undefined
+let key: Promise<{ kid: string; key: webcrypto.CryptoKey }> | undefined
 
 function signingKey() {
   const raw = process.env.APP_SIGNATURE_PRIVATE_JWK
@@ -43,7 +46,8 @@ function signingKey() {
   key ??= (async () => {
     const jwk = JSON.parse(raw) as webcrypto.JsonWebKey & { kid?: string }
     return {
-      kid: jwk.kid,
+      // Always the thumbprint, whatever `kid` the JWK file carries.
+      kid: thumbprint(jwk),
       key: await webcrypto.subtle.importKey(
         'jwk',
         jwk,
@@ -91,7 +95,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     ...(cnx ? { cnx } : {}),
     exp: Math.floor(Date.now() / 1000) + 120
   }
-  const header = { alg: 'ES384', typ: 'JWT', ...(k.kid ? { kid: k.kid } : {}) }
+  const header = { alg: 'ES384', typ: 'JWT', kid: k.kid }
   const input = `${b64u(Buffer.from(JSON.stringify(header)))}.${b64u(Buffer.from(JSON.stringify(claims)))}`
   // WebCrypto's ECDSA signature is r ‖ s, which is what JWS wants.
   const sig = await webcrypto.subtle.sign(

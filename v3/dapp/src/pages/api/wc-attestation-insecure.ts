@@ -47,7 +47,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     ...(typeof cnx === 'string' && cnx ? { cnx } : {}),
     exp: Math.floor(Date.now() / 1000) + 120
   }
-  const header = { alg: 'ES384', typ: 'JWT', ...(jwk.kid ? { kid: jwk.kid } : {}) }
+  // kid: the key's RFC 7638 thumbprint, the only one the Relay accepts.
+  const { crv, kty, x, y } = jwk
+  const kid = createHash('sha256').update(JSON.stringify({ crv, kty, x, y })).digest('base64url')
+  const header = { alg: 'ES384', typ: 'JWT', kid }
   const input = `${b64u(Buffer.from(JSON.stringify(header)))}.${b64u(Buffer.from(JSON.stringify(claims)))}`
   const sig = await webcrypto.subtle.sign(
     { name: 'ECDSA', hash: 'SHA-384' },

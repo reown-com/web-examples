@@ -119,7 +119,7 @@ export const txtValue = (doc: { id: string }) => {
 /**
  * Publishes `domain`'s /.well-known/did.json (did:web), naming the stack's organization (or the
  * given domain verification IDs instead) in its WalletConnectVerify service, with each key a
- * JsonWebKey verification method named by its kid (`#e2e-1`), and its `_did` TXT record with the
+ * JsonWebKey verification method named by its RFC 7638 thumbprint (its `kid`), and its `_did` TXT record with the
  * document's hash: the service needs both. `txt: false` leaves the TXT record as it was (a change
  * of the web host alone, which no longer matches it).
  */
@@ -132,14 +132,11 @@ export function publishDocument(
   }: { organizations?: string[]; txt?: boolean } = {},
 ) {
   const did = `did:web:${domain}`;
-  const methods = publicJwks.map(({ kid, kty, crv, x, y }) => ({
-    // Named by the key's kid, else its RFC 7638 thumbprint, as generators name it.
-    id: `${did}#${
-      kid ??
-      createHash("sha256")
-        .update(JSON.stringify({ crv, kty, x, y }))
-        .digest("base64url")
-    }`,
+  const methods = publicJwks.map(({ kty, crv, x, y }) => ({
+    // Always named by the key's RFC 7638 thumbprint: the kid signatures carry.
+    id: `${did}#${createHash("sha256")
+      .update(JSON.stringify({ crv, kty, x, y }))
+      .digest("base64url")}`,
     type: "JsonWebKey",
     controller: did,
     publicKeyJwk: { kty, crv, x, y, alg: "ES384", use: "sig" },
